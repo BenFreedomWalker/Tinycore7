@@ -22,11 +22,19 @@ struct tcw_syscall_host {
 struct tcw_syscall_state {
     int exited;
     int exit_status;
+    uint32_t brk_base;
+    uint32_t brk_current;
+    uint32_t brk_limit;
+    size_t brk_mapped;
 };
 
 /* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
- * Implemented calls: read(3), write(4), exit(1), exit_group(252).
+ * Implemented calls: exit(1), read(3), write(4), brk(45), exit_group(252).
  * Unsupported calls return -ENOSYS in guest EAX. */
+/* Reserves a page-aligned guest heap interval for Linux brk(2). */
+int tcw_syscall_set_heap(struct tcw_syscall_state *state,
+                         uint32_t base, uint32_t limit);
+
 int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                          const struct tcw_syscall_host *host,
                          struct tcw_syscall_state *state);
