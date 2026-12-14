@@ -48,7 +48,7 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
 static int host_close(int fd, void *context)
 {
     (void)context;
-    return fd == 7 ? 0 : -9;
+    return (fd == 7 || fd == 10 || fd == 11) ? 0 : -9;
 }
 
 static int host_dup(int old_fd, int new_fd, void *context)
@@ -62,6 +62,14 @@ static int host_sync(int fd, void *context)
 {
     (void)context;
     return fd == 7 ? 0 : -9;
+}
+
+static int host_pipe(int descriptors[2], void *context)
+{
+    (void)context;
+    descriptors[0] = 10;
+    descriptors[1] = 11;
+    return 0;
 }
 
 static int host_stat64(const char *path, void *buffer, void *context)
@@ -166,7 +174,7 @@ int main(void)
     struct tcw_syscall_host host = {
         host_read, host_write, host_open, host_close, host_dup, host_seek, host_access,
         host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd,
-        host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, &io
+        host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, host_pipe, &io
     };
     const unsigned char message[] = "hello";
     unsigned char received[3];
@@ -340,6 +348,22 @@ int main(void)
     cpu.registers[TCW_ECX] = 9;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 9);
+
+    /* pipe returns a pair of guest descriptors in the supplied array. */
+    cpu.registers[TCW_EAX] = 42;
+    cpu.registers[TCW_EBX] = 0x1300;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        uint32_t pipe_fds[2] = {0, 0};
+        assert(tcw_memory_read(&memory, 0x1300, pipe_fds,
+                               sizeof(pipe_fds)) == TCW_MEMORY_OK);
+        assert(pipe_fds[0] == 10 && pipe_fds[1] == 11);
+    }
+    cpu.registers[TCW_EAX] = 42;
+    cpu.registers[TCW_EBX] = 0x3000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
     /* fsync and fdatasync share the host durability operation. */
     cpu.registers[TCW_EAX] = 118;
