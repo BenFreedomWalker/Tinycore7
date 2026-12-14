@@ -79,6 +79,34 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* brk grows, shrinks, and releases its dedicated heap region. */
+    assert(tcw_syscall_set_heap(&state, 0x3000, 0x8000) == TCW_SYSCALL_OK);
+    cpu.registers[TCW_EAX] = 45;
+    cpu.registers[TCW_EBX] = 0x3100;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x3100);
+    assert(tcw_memory_write(&memory, 0x3000, "heap", 4) == TCW_MEMORY_OK);
+    cpu.registers[TCW_EAX] = 45;
+    cpu.registers[TCW_EBX] = 0x4100;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x4100);
+    assert(tcw_memory_read(&memory, 0x3000, received, 3) == TCW_MEMORY_OK);
+    assert(memcmp(received, "hea", 3) == 0);
+    cpu.registers[TCW_EAX] = 45;
+    cpu.registers[TCW_EBX] = 0x3050;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x3050);
+    cpu.registers[TCW_EAX] = 45;
+    cpu.registers[TCW_EBX] = 0x4100;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(tcw_memory_read(&memory, 0x3100, received, 3) == TCW_MEMORY_OK);
+    assert(received[0] == 0 && received[1] == 0 && received[2] == 0);
+    cpu.registers[TCW_EAX] = 45;
+    cpu.registers[TCW_EBX] = 0x3000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x3000);
+    assert(tcw_memory_read(&memory, 0x3000, received, 1) == TCW_MEMORY_E_NOT_MAPPED);
+
     cpu.registers[TCW_EAX] = 999;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
