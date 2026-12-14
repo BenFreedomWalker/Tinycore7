@@ -378,6 +378,16 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -3);
 
+    /* The single guest process belongs to session 1. */
+    cpu.registers[TCW_EAX] = 147;
+    cpu.registers[TCW_EBX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 1);
+    cpu.registers[TCW_EAX] = 147;
+    cpu.registers[TCW_EBX] = 999;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -3);
+
     /* The guest has no supplemental groups; invalid negative sizes fail. */
     cpu.registers[TCW_EAX] = 80;
     cpu.registers[TCW_EBX] = 0;
