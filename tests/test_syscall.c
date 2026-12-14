@@ -51,6 +51,13 @@ static int host_close(int fd, void *context)
     return fd == 7 ? 0 : -9;
 }
 
+static int host_dup(int old_fd, int new_fd, void *context)
+{
+    (void)context;
+    if (old_fd != 7) return -9;
+    return new_fd < 0 ? 8 : new_fd;
+}
+
 static int host_stat64(const char *path, void *buffer, void *context)
 {
     (void)context;
@@ -151,7 +158,7 @@ int main(void)
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
     struct tcw_syscall_host host = {
-        host_read, host_write, host_open, host_close, host_seek, host_access,
+        host_read, host_write, host_open, host_close, host_dup, host_seek, host_access,
         host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd,
         host_unlink, host_mkdir, host_rmdir, host_rename, &io
     };
@@ -316,6 +323,21 @@ int main(void)
     cpu.registers[TCW_EBX] = 7;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
+
+    /* dup allocates the lowest free descriptor; dup2 selects its target. */
+    cpu.registers[TCW_EAX] = 41;
+    cpu.registers[TCW_EBX] = 7;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 8);
+    cpu.registers[TCW_EAX] = 63;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 9;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 9);
+    cpu.registers[TCW_EAX] = 41;
+    cpu.registers[TCW_EBX] = 99;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -9);
 
     /* stat64 writes the fixed Linux i386 stat64 structure to guest memory. */
     cpu.registers[TCW_EAX] = 195;
