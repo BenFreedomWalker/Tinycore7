@@ -329,6 +329,17 @@ static int host_close(int fd, void *context)
     return CloseHandle(h) ? 0 : -LINUX_EIO;
 }
 
+static int host_sync(int fd, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE handle = get_handle(fs, fd);
+    if (handle == INVALID_HANDLE_VALUE)
+        return -LINUX_EBADF;
+    if (!FlushFileBuffers(handle))
+        return win_error(GetLastError());
+    return 0;
+}
+
 static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
                          void *context)
 {
@@ -645,6 +656,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->open = host_open;
     host->close = host_close;
     host->dup = host_dup;
+    host->sync = host_sync;
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
