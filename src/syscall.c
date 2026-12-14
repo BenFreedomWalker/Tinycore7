@@ -694,7 +694,19 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 40: /* rmdir */
         result = guest_rmdir(memory, cpu->registers[TCW_EBX], host);
         break;
-    case 199: /* getuid32 */\n    case 200: /* getgid32 */\n    case 201: /* geteuid32 */\n    case 202: /* getegid32 */\n        result = (int32_t)cpu->registers[TCW_EBX];\n        break;\n    case 13: /* time */\n        result = guest_time(memory, cpu->registers[TCW_EBX]);\n        break;\n    case 78: /* gettimeofday */\n        result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],\n                                    cpu->registers[TCW_ECX]);\n        break;\n    case 20: /* getpid */
+    case 199: /* getuid32 */
+    case 200: /* getgid32 */
+    case 201: /* geteuid32 */
+    case 202: /* getegid32 */
+        result = 0;
+        break;
+    case 13: /* time */
+        result = guest_time(memory, cpu->registers[TCW_EBX]);
+        break;
+    case 78: /* gettimeofday */
+        result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],
+                                    cpu->registers[TCW_ECX]);
+        break;\n    case 20: /* getpid */
         result = 1;
         break;
     case 24: /* getuid */
