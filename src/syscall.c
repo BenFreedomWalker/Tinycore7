@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/time.h>
+#endif
 
 #define TCW_IO_CHUNK 4096u
 
@@ -212,13 +217,39 @@ static int32_t guest_munmap(struct tcw_memory *memory,
 #define TCW_UTS_FIELD_SIZE 65u
 
 
+static int guest_wall_time(int32_t *seconds, int32_t *microseconds)
+{
+#ifdef _WIN32
+    FILETIME file_time;
+    ULARGE_INTEGER ticks;
+    uint64_t unix_ticks;
+    GetSystemTimeAsFileTime(&file_time);
+    ticks.LowPart = file_time.dwLowDateTime;
+    ticks.HighPart = file_time.dwHighDateTime;
+    if (ticks.QuadPart < UINT64_C(116444736000000000))
+        return 0;
+    unix_ticks = ticks.QuadPart - UINT64_C(116444736000000000);
+    if (unix_ticks / UINT64_C(10000000) > INT32_MAX)
+        return 0;
+    *seconds = (int32_t)(unix_ticks / UINT64_C(10000000));
+    *microseconds = (int32_t)((unix_ticks % UINT64_C(10000000)) / 10u);
+#else
+    struct timeval now;
+    if (gettimeofday(&now, NULL) != 0 || now.tv_sec < 0 ||
+        (uint64_t)now.tv_sec > INT32_MAX)
+        return 0;
+    *seconds = (int32_t)now.tv_sec;
+    *microseconds = (int32_t)now.tv_usec;
+#endif
+    return 1;
+}
+
 static int32_t guest_time(struct tcw_memory *memory, uint32_t address)
 {
-    time_t now = time(NULL);
-    int32_t seconds;
-    if (now == (time_t)-1 || now > INT32_MAX)
+    int32_t seconds, microseconds;
+    (void)microseconds;
+    if (!guest_wall_time(&seconds, &microseconds))
         return -LINUX_EIO;
-    seconds = (int32_t)now;
     if (address && tcw_memory_write(memory, address, &seconds,
                                     sizeof(seconds)) != TCW_MEMORY_OK)
         return -LINUX_EFAULT;
@@ -229,12 +260,9 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
                                   uint32_t timeval_address,
                                   uint32_t timezone_address)
 {
-    time_t now = time(NULL);
     int32_t timeval[2], timezone[2] = {0, 0};
-    if (now == (time_t)-1 || now > INT32_MAX)
+    if (!guest_wall_time(&timeval[0], &timeval[1]))
         return -LINUX_EIO;
-    timeval[0] = (int32_t)now;
-    timeval[1] = 0;
     if (tcw_memory_write(memory, timeval_address, timeval,
                          sizeof(timeval)) != TCW_MEMORY_OK)
         return -LINUX_EFAULT;
