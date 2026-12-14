@@ -51,6 +51,15 @@ static int host_close(int fd, void *context)
     return fd == 7 ? 0 : -9;
 }
 
+static int host_stat64(const char *path, void *buffer, void *context)
+{
+    (void)context;
+    if (strcmp(path, "/etc/passwd") != 0) return -2;
+    memset(buffer, 0, 96);
+    ((unsigned char *)buffer)[16] = 0xA4;
+    return 0;
+}
+
 static int host_access(const char *path, uint32_t mode, void *context)
 {
     (void)context;
@@ -76,7 +85,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -238,6 +247,22 @@ int main(void)
     cpu.registers[TCW_EBX] = 7;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
+
+    /* stat64 writes the fixed Linux i386 stat64 structure to guest memory. */
+    cpu.registers[TCW_EAX] = 195;
+    cpu.registers[TCW_EBX] = 0x1500;
+    cpu.registers[TCW_ECX] = 0x1600;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        unsigned char stat_buffer[96];
+        assert(tcw_memory_read(&memory, 0x1600, stat_buffer,
+                               sizeof(stat_buffer)) == TCW_MEMORY_OK);
+        assert(stat_buffer[16] == 0xA4);
+    }
+    cpu.registers[TCW_ECX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
     /* access checks a guest pathname and forwards Linux mode bits. */
     cpu.registers[TCW_EAX] = 33;
