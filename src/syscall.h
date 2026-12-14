@@ -1,0 +1,33 @@
+#ifndef TCW_SYSCALL_H
+#define TCW_SYSCALL_H
+
+#include "cpu.h"
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    TCW_SYSCALL_OK = 0,
+    TCW_SYSCALL_E_ARGUMENT = -1
+};
+
+/* Host I/O callbacks return a byte count or a negative Linux errno value. */
+struct tcw_syscall_host {
+    int64_t (*read)(int fd, void *buffer, size_t count, void *context);
+    int64_t (*write)(int fd, const void *buffer, size_t count, void *context);
+    void *context;
+};
+
+/* Exit syscalls set this state instead of terminating the Windows process. */
+struct tcw_syscall_state {
+    int exited;
+    int exit_status;
+};
+
+/* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
+ * Implemented calls: read(3), write(4), exit(1), exit_group(252).
+ * Unsupported calls return -ENOSYS in guest EAX. */
+int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
+                         const struct tcw_syscall_host *host,
+                         struct tcw_syscall_state *state);
+
+#endif
