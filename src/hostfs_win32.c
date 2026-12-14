@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define LINUX_O_ACCMODE 3u
@@ -193,10 +194,29 @@ int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root)
     memset(fs, 0, sizeof(*fs));
     n = GetFullPathNameA(root, MAX_PATH, fs->root, NULL);
     if (!n || n >= MAX_PATH) return -1;
+    {
+        DWORD attrs = GetFileAttributesA(fs->root);
+        if (attrs == INVALID_FILE_ATTRIBUTES ||
+            !(attrs & FILE_ATTRIBUTE_DIRECTORY) ||
+            (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+            return -1;
+    }
     length = strlen(fs->root);
     while (length > 3 && fs->root[length - 1] == '\\')
         fs->root[--length] = '\0';
     return 0;
+}
+
+void tcw_hostfs_win32_destroy(struct tcw_hostfs_win32 *fs)
+{
+    size_t i;
+    if (!fs) return;
+    for (i = 0; i < TCW_HOSTFS_MAX_FILES; ++i) {
+        if (fs->handles[i]) {
+            CloseHandle((HANDLE)fs->handles[i]);
+            fs->handles[i] = NULL;
+        }
+    }
 }
 
 void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
