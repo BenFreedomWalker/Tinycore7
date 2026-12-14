@@ -365,6 +365,26 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* setpgid accepts the existing process/group and rejects unknown IDs. */
+    cpu.registers[TCW_EAX] = 57;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EBX] = 1;
+    cpu.registers[TCW_ECX] = 2;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -3);
+    cpu.registers[TCW_EBX] = 999;
+    cpu.registers[TCW_ECX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -3);
+
+    /* PID 1 is already a process-group leader, so setsid fails with EPERM. */
+    cpu.registers[TCW_EAX] = 66;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -1);
+
     /* The single guest process belongs to process group 1. */
     cpu.registers[TCW_EAX] = 65;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
