@@ -813,6 +813,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = (cpu->registers[TCW_EBX] == 0 ||
                   cpu->registers[TCW_EBX] == 1) ? 1 : -LINUX_ESRCH;
         break;
+    case 147: /* getsid */
+        result = (cpu->registers[TCW_EBX] == 0 ||
+                  cpu->registers[TCW_EBX] == 1) ? 1 : -LINUX_ESRCH;
+        break;
     case 60: /* umask */
         result = (int32_t)state->umask_value;
         state->umask_value = cpu->registers[TCW_EBX] & 0777u;
