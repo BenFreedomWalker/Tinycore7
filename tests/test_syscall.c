@@ -1,0 +1,94 @@
+#include "syscall.h"
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+struct io_state {
+    const unsigned char *input;
+    size_t input_size;
+    size_t input_offset;
+    unsigned char output[64];
+    size_t output_size;
+};
+
+static int64_t host_read(int fd, void *buffer, size_t count, void *context)
+{
+    struct io_state *io = (struct io_state *)context;
+    size_t available;
+    if (fd != 0) return -9;
+    available = io->input_size - io->input_offset;
+    if (count > available) count = available;
+    memcpy(buffer, io->input + io->input_offset, count);
+    io->input_offset += count;
+    return (int64_t)count;
+}
+
+static int64_t host_write(int fd, const void *buffer, size_t count,
+                          void *context)
+{
+    struct io_state *io = (struct io_state *)context;
+    if (fd != 1) return -9;
+    if (count > sizeof(io->output) - io->output_size) return -5;
+    memcpy(io->output + io->output_size, buffer, count);
+    io->output_size += count;
+    return (int64_t)count;
+}
+
+int main(void)
+{
+    struct tcw_memory memory;
+    struct tcw_cpu cpu;
+    struct tcw_syscall_state state = {0, 0};
+    struct io_state io = {
+        (const unsigned char *)"abc", 3, 0, {0}, 0
+    };
+    struct tcw_syscall_host host = {host_read, host_write, &io};
+    const unsigned char message[] = "hello";
+    unsigned char received[3];
+
+    assert(tcw_memory_init(&memory, 32) == TCW_MEMORY_OK);
+    assert(tcw_memory_map(&memory, 0x1000, 0x1000,
+                          TCW_MEM_READ | TCW_MEM_WRITE) == TCW_MEMORY_OK);
+    assert(tcw_memory_write(&memory, 0x1100, message, 5) == TCW_MEMORY_OK);
+
+    tcw_cpu_init(&cpu, 0);
+    cpu.registers[TCW_EAX] = 4;
+    cpu.registers[TCW_EBX] = 1;
+    cpu.registers[TCW_ECX] = 0x1100;
+    cpu.registers[TCW_EDX] = 5;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 5);
+    assert(io.output_size == 5);
+    assert(memcmp(io.output, "hello", 5) == 0);
+
+    cpu.registers[TCW_EAX] = 3;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0x1200;
+    cpu.registers[TCW_EDX] = 3;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 3);
+    assert(tcw_memory_read(&memory, 0x1200, received, sizeof(received)) == TCW_MEMORY_OK);
+    assert(memcmp(received, "abc", 3) == 0);
+
+    cpu.registers[TCW_EAX] = 4;
+    cpu.registers[TCW_EBX] = 1;
+    cpu.registers[TCW_ECX] = 0x1FFF;
+    cpu.registers[TCW_EDX] = 2;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
+    cpu.registers[TCW_EAX] = 999;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -38);
+
+    cpu.registers[TCW_EAX] = 1;
+    cpu.registers[TCW_EBX] = 0x123;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(state.exited == 1 && state.exit_status == 0x23);
+
+    tcw_memory_destroy(&memory);
+    puts("Syscall tests passed");
+    return 0;
+}
