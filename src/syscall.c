@@ -805,6 +805,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 64: /* getppid */
         result = 0;
         break;
+    case 60: /* umask */
+        result = (int32_t)state->umask_value;
+        state->umask_value = cpu->registers[TCW_EBX] & 0777u;
+        break;
     case 76:  /* getrlimit */
     case 191: /* ugetrlimit */
         result = guest_getrlimit(memory, cpu->registers[TCW_EBX],
