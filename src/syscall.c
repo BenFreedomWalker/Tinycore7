@@ -333,6 +333,52 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
 
 
 
+static int32_t guest_unlink(struct tcw_memory *memory, uint32_t address,
+                            const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->unlink) return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (!path[i]) return host->unlink(path, host->context);
+    }
+    return -36;
+}
+
+static int32_t guest_mkdir(struct tcw_memory *memory, uint32_t address,
+                           uint32_t mode,
+                           const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->mkdir) return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (!path[i]) return host->mkdir(path, mode, host->context);
+    }
+    return -36;
+}
+
+static int32_t guest_rmdir(struct tcw_memory *memory, uint32_t address,
+                           const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->rmdir) return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (!path[i]) return host->rmdir(path, host->context);
+    }
+    return -36;
+}
+
 static int32_t guest_chdir(struct tcw_memory *memory, uint32_t address,
                            const struct tcw_syscall_host *host)
 {
@@ -517,6 +563,9 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
         break;
+    case 10: /* unlink */
+        result = guest_unlink(memory, cpu->registers[TCW_EBX], host);
+        break;
     case 12: /* chdir */
         result = guest_chdir(memory, cpu->registers[TCW_EBX], host);
         break;
@@ -545,6 +594,13 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = guest_lseek((int)cpu->registers[TCW_EBX],
                              (int32_t)cpu->registers[TCW_ECX],
                              cpu->registers[TCW_EDX], host);
+        break;
+    case 39: /* mkdir */
+        result = guest_mkdir(memory, cpu->registers[TCW_EBX],
+                             cpu->registers[TCW_ECX], host);
+        break;
+    case 40: /* rmdir */
+        result = guest_rmdir(memory, cpu->registers[TCW_EBX], host);
         break;
     case 20: /* getpid */
         result = 1;
