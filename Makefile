@@ -3,7 +3,7 @@ CFLAGS ?= -O2 -Wall -Wextra -Wpedantic -std=c99
 
 .PHONY: all test clean
 
-all: build/tcw-loader-test build/tcw-memory-test build/tcw-image-test
+all: build/tcw-loader-test build/tcw-memory-test build/tcw-image-test build/tcw-cpu-test
 
 build:
 	mkdir -p build
@@ -17,10 +17,14 @@ build/tcw-memory-test: src/memory.c src/memory.h tests/test_memory.c | build
 build/tcw-image-test: src/elf.c src/elf.h src/loader.c src/loader.h src/memory.c src/memory.h src/image.c src/image.h tests/test_image.c | build
 	$(CC) $(CFLAGS) -o $@ src/elf.c src/loader.c src/memory.c src/image.c tests/test_image.c
 
+build/tcw-cpu-test: src/memory.c src/memory.h src/cpu.c src/cpu.h tests/test_cpu.c | build
+	$(CC) $(CFLAGS) -o $@ src/memory.c src/cpu.c tests/test_cpu.c
+
 test: all
 	./build/tcw-loader-test
 	./build/tcw-memory-test
 	./build/tcw-image-test
+	./build/tcw-cpu-test
 
 clean:
 	rm -rf build
