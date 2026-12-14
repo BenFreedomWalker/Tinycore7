@@ -322,7 +322,7 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
         if (tcw_memory_read(memory, (uint64_t)address + i,
                             &path[i], 1) != TCW_MEMORY_OK)
             return -LINUX_EFAULT;
-        if (path[i] == '\\0')
+        if (path[i] == '\0')
             return host->open(path, flags, mode, host->context);
     }
     return -36; /* ENAMETOOLONG */
