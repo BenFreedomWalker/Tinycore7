@@ -43,39 +43,72 @@ static int win_error(DWORD error)
     }
 }
 
+
+static int normalize_guest_path(struct tcw_hostfs_win32 *fs,
+                                const char *guest, char *normalized,
+                                size_t capacity)
+{
+    char combined[MAX_PATH], work[MAX_PATH];
+    size_t used = 1, i = 0;
+    if (!guest || !*guest) return 0;
+    if (guest[0] == '/') {
+        if (strlen(guest) >= sizeof(work)) return 0;
+        strcpy(work, guest);
+    } else {
+        if (snprintf(work, sizeof(work), "%s/%s", fs->cwd_guest,
+                     guest) >= (int)sizeof(work))
+            return 0;
+    }
+    combined[0] = '/';
+    combined[1] = '\0';
+    while (work[i]) {
+        size_t start, length;
+        while (work[i] == '/') ++i;
+        if (!work[i]) break;
+        start = i;
+        while (work[i] && work[i] != '/') {
+            if (work[i] == '\\' || work[i] == ':' ||
+                (unsigned char)work[i] < 32)
+                return 0;
+            ++i;
+        }
+        length = i - start;
+        if (length == 1 && work[start] == '.') continue;
+        if (length == 2 && work[start] == '.' && work[start + 1] == '.') {
+            if (used > 1) {
+                while (used > 1 && combined[used - 1] != '/') --used;
+                if (used > 1) --used;
+                combined[used] = '\0';
+            }
+            continue;
+        }
+        if (used > 1) {
+            if (used + 1 >= sizeof(combined)) return 0;
+            combined[used++] = '/';
+        }
+        if (used + length >= sizeof(combined)) return 0;
+        memcpy(combined + used, work + start, length);
+        used += length;
+        combined[used] = '\0';
+    }
+    if (used + 1 > capacity) return 0;
+    strcpy(normalized, combined);
+    return 1;
+}
+
 static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
                         char *full, size_t capacity)
 {
     char relative[MAX_PATH];
+    char normalized[MAX_PATH];
     char candidate[MAX_PATH];
     DWORD n, attrs;
     size_t i, root_len, full_len;
 
-    if (!guest || guest[0] != '/')
+    if (!normalize_guest_path(fs, guest, normalized,
+                              sizeof(normalized)))
         return 0;
-    guest++;
-    if (strlen(guest) >= sizeof(relative))
-        return 0;
-    {
-        size_t component = 0;
-        for (i = 0; ; ++i) {
-            char c = guest[i];
-            if (c == ':' || c == '\\' || (c && c < 32))
-                return 0;
-            if (c == '/' || c == '\0') {
-                size_t length = i - component;
-                if ((length == 1 && guest[component] == '.') ||
-                    (length == 2 && guest[component] == '.' &&
-                     guest[component + 1] == '.'))
-                    return 0;
-                if (c == '/' && length == 0)
-                    return 0;
-                component = i + 1;
-                if (!c) break;
-            }
-        }
-    }
-
+    guest = normalized + 1;
     for (i = 0; guest[i]; ++i)
         relative[i] = guest[i] == '/' ? '\\' : guest[i];
     relative[i] = '\0';
@@ -420,6 +453,33 @@ static int host_stat64(const char *path, void *buffer, void *context)
     return 0;
 }
 
+
+static int host_chdir(const char *path, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char normalized[MAX_PATH], full[MAX_PATH];
+    DWORD attrs;
+    if (!normalize_guest_path(fs, path, normalized, sizeof(normalized)) ||
+        !path_is_safe(fs, normalized, full, sizeof(full)))
+        return -LINUX_EACCES;
+    attrs = GetFileAttributesA(full);
+    if (attrs == INVALID_FILE_ATTRIBUTES)
+        return win_error(GetLastError());
+    if (!(attrs & FILE_ATTRIBUTE_DIRECTORY))
+        return -LINUX_ENOTDIR;
+    strcpy(fs->cwd_guest, normalized);
+    return 0;
+}
+
+static int64_t host_getcwd(char *buffer, size_t size, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    size_t length = strlen(fs->cwd_guest) + 1u;
+    if (length > size) return -LINUX_ERANGE;
+    memcpy(buffer, fs->cwd_guest, length);
+    return (int64_t)length;
+}
+
 static int host_access(const char *path, uint32_t mode, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -453,6 +513,7 @@ int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root)
             (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
             return -1;
     }
+    strcpy(fs->cwd_guest, "/");
     length = strlen(fs->root);
     while (length > 3 && fs->root[length - 1] == '\\')
         fs->root[--length] = '\0';
@@ -488,6 +549,8 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->stat64 = host_stat64;
     host->fstat64 = host_fstat64;
     host->getdents64 = host_getdents64;
+    host->chdir = host_chdir;
+    host->getcwd = host_getcwd;
     host->context = fs;
 }
 
