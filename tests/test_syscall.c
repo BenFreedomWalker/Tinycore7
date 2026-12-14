@@ -388,6 +388,11 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -3);
 
+    /* Yield is a successful no-op while only one guest thread exists. */
+    cpu.registers[TCW_EAX] = 158;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+
     /* The single-threaded guest process has thread ID 1. */
     cpu.registers[TCW_EAX] = 224;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
