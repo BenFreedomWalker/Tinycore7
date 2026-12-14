@@ -51,6 +51,13 @@ static int host_close(int fd, void *context)
     return fd == 7 ? 0 : -9;
 }
 
+static int host_access(const char *path, uint32_t mode, void *context)
+{
+    (void)context;
+    if (strcmp(path, "/etc/passwd") != 0 || mode != 4u) return -13;
+    return 0;
+}
+
 static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
                          void *context)
 {
@@ -69,7 +76,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -231,6 +238,20 @@ int main(void)
     cpu.registers[TCW_EBX] = 7;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
+
+    /* access checks a guest pathname and forwards Linux mode bits. */
+    cpu.registers[TCW_EAX] = 33;
+    cpu.registers[TCW_EBX] = 0x1500;
+    cpu.registers[TCW_ECX] = 4;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_ECX] = 8;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+    cpu.registers[TCW_ECX] = 4;
+    cpu.registers[TCW_EBX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
     /* lseek forwards signed offsets and all three Linux whence modes. */
     cpu.registers[TCW_EAX] = 19;
