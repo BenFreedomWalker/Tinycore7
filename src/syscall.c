@@ -595,6 +595,30 @@ static int32_t guest_access(struct tcw_memory *memory, uint32_t address,
     return -36;
 }
 
+static int32_t guest_pipe(struct tcw_memory *memory, uint32_t address,
+                            const struct tcw_syscall_host *host)
+{
+    int descriptors[2];
+    uint32_t guest_descriptors[2];
+    int result;
+    if (!host || !host->pipe)
+        return -LINUX_ENOSYS;
+    result = host->pipe(descriptors, host->context);
+    if (result < 0)
+        return result;
+    guest_descriptors[0] = (uint32_t)descriptors[0];
+    guest_descriptors[1] = (uint32_t)descriptors[1];
+    if (tcw_memory_write(memory, address, guest_descriptors,
+                         sizeof(guest_descriptors)) != TCW_MEMORY_OK) {
+        if (host->close) {
+            host->close(descriptors[0], host->context);
+            host->close(descriptors[1], host->context);
+        }
+        return -LINUX_EFAULT;
+    }
+    return 0;
+}
+
 static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
 {
     if (!host || !host->close)
@@ -650,6 +674,9 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 42: /* pipe */
+        result = guest_pipe(memory, cpu->registers[TCW_EBX], host);
         break;
     case 41: /* dup */
         result = (!host || !host->dup) ? -LINUX_ENOSYS :
