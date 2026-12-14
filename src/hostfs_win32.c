@@ -459,6 +459,19 @@ static int host_stat64(const char *path, void *buffer, void *context)
 }
 
 
+static int host_rename(const char *old_path, const char *new_path,
+                         void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char old_full[MAX_PATH], new_full[MAX_PATH];
+    if (!path_is_safe(fs, old_path, old_full, sizeof(old_full)) ||
+        !path_is_safe(fs, new_path, new_full, sizeof(new_full)))
+        return -LINUX_EACCES;
+    if (!MoveFileExA(old_full, new_full, MOVEFILE_REPLACE_EXISTING))
+        return win_error(GetLastError());
+    return 0;
+}
+
 static int host_unlink(const char *path, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -598,6 +611,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->unlink = host_unlink;
     host->mkdir = host_mkdir;
     host->rmdir = host_rmdir;
+    host->rename = host_rename;
     host->context = fs;
 }
 
