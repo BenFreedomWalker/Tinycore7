@@ -28,6 +28,7 @@
 #define LINUX_EINVAL 22
 #define LINUX_EIO 5
 #define LINUX_ENOTDIR 20
+#define LINUX_EISDIR 21
 #define LINUX_ENAMETOOLONG 36
 
 static int win_error(DWORD error)
@@ -467,7 +468,7 @@ static int host_unlink(const char *path, void *context)
         return -LINUX_EACCES;
     attrs = GetFileAttributesA(full);
     if (attrs == INVALID_FILE_ATTRIBUTES) return win_error(GetLastError());
-    if (attrs & FILE_ATTRIBUTE_DIRECTORY) return -LINUX_EACCES;
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY) return -LINUX_EISDIR;
     if (!DeleteFileA(full)) return win_error(GetLastError());
     return 0;
 }
