@@ -53,9 +53,9 @@ static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
         size_t component = 0;
         for (i = 0; ; ++i) {
             char c = guest[i];
-            if (c == ':' || c == '\\\\' || (c && c < 32))
+            if (c == ':' || c == '\\' || (c && c < 32))
                 return 0;
-            if (c == '/' || c == '\\0') {
+            if (c == '/' || c == '\0') {
                 size_t length = i - component;
                 if ((length == 1 && guest[component] == '.') ||
                     (length == 2 && guest[component] == '.' &&
