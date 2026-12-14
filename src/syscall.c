@@ -1,7 +1,7 @@
 #include "syscall.h"
 
 #include <limits.h>
-#include <stdint.h>
+#include <stdint.h>\n#include <string.h>
 
 #define TCW_IO_CHUNK 4096u
 
@@ -179,6 +179,29 @@ static int32_t guest_munmap(struct tcw_memory *memory,
     return 0;
 }
 
+
+#define TCW_UTS_FIELD_SIZE 65u
+
+static int32_t guest_uname(struct tcw_memory *memory, uint32_t address)
+{
+    static const char *const fields[6] = {
+        "Linux", "tinycore7", "0.1.0-tcw", "#1", "i686", "(none)"
+    };
+    unsigned char utsname[6u * TCW_UTS_FIELD_SIZE];
+    size_t i;
+    memset(utsname, 0, sizeof(utsname));
+    for (i = 0; i < 6; ++i) {
+        size_t length = strlen(fields[i]);
+        if (length >= TCW_UTS_FIELD_SIZE)
+            length = TCW_UTS_FIELD_SIZE - 1u;
+        memcpy(utsname + i * TCW_UTS_FIELD_SIZE, fields[i], length);
+    }
+    if (tcw_memory_write(memory, address, utsname, sizeof(utsname)) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return 0;
+}
+
 static int32_t guest_read(struct tcw_memory *memory, uint32_t address,
                           uint32_t count,
                           const struct tcw_syscall_host *host, int fd)
@@ -284,6 +307,21 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = guest_write(memory, cpu->registers[TCW_ECX],
                              cpu->registers[TCW_EDX], host,
                              (int)cpu->registers[TCW_EBX]);
+        break;
+    case 20: /* getpid */
+        result = 1;
+        break;
+    case 24: /* getuid */
+    case 47: /* getgid */
+    case 49: /* geteuid */
+    case 50: /* getegid */
+        result = 0;
+        break;
+    case 64: /* getppid */
+        result = 0;
+        break;
+    case 122: /* uname */
+        result = guest_uname(memory, cpu->registers[TCW_EBX]);
         break;
     case 45: /* brk */
         result = guest_brk(memory, state, cpu->registers[TCW_EBX]);
