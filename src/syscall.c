@@ -328,6 +328,27 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
     return -36; /* ENAMETOOLONG */
 }
 
+
+static int32_t guest_access(struct tcw_memory *memory, uint32_t address,
+                            uint32_t mode,
+                            const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (mode & ~7u)
+        return -LINUX_EINVAL;
+    if (!host || !host->access)
+        return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (path[i] == '\0')
+            return host->access(path, mode, host->context);
+    }
+    return -36;
+}
+
 static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
 {
     if (!host || !host->close)
@@ -383,6 +404,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 33: /* access */
+        result = guest_access(memory, cpu->registers[TCW_EBX],
+                              cpu->registers[TCW_ECX], host);
         break;
     case 19: /* lseek */
         result = guest_lseek((int)cpu->registers[TCW_EBX],
