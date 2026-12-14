@@ -51,6 +51,16 @@ static int host_close(int fd, void *context)
     return fd == 7 ? 0 : -9;
 }
 
+static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
+                         void *context)
+{
+    (void)context;
+    if (fd != 7 || whence > 2u) return -9;
+    if (whence == 0) return offset;
+    if (whence == 1) return 10 + offset;
+    return 100 + offset;
+}
+
 int main(void)
 {
     struct tcw_memory memory;
@@ -59,7 +69,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -221,6 +231,22 @@ int main(void)
     cpu.registers[TCW_EBX] = 7;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
+
+    /* lseek forwards signed offsets and all three Linux whence modes. */
+    cpu.registers[TCW_EAX] = 19;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 25;
+    cpu.registers[TCW_EDX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == 25);
+    cpu.registers[TCW_ECX] = (uint32_t)-5;
+    cpu.registers[TCW_EDX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == 5);
+    cpu.registers[TCW_ECX] = 0;
+    cpu.registers[TCW_EDX] = 3;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
     cpu.registers[TCW_EAX] = 5;
     cpu.registers[TCW_EBX] = 0x9000;
     cpu.registers[TCW_ECX] = 0;
