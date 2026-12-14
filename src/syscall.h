@@ -7,7 +7,8 @@
 
 enum {
     TCW_SYSCALL_OK = 0,
-    TCW_SYSCALL_E_ARGUMENT = -1
+    TCW_SYSCALL_E_ARGUMENT = -1,
+    TCW_GUEST_EXITED = 4
 };
 
 /* Host I/O callbacks return a byte count or a negative Linux errno value. */
@@ -29,5 +30,10 @@ struct tcw_syscall_state {
 int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                          const struct tcw_syscall_host *host,
                          struct tcw_syscall_state *state);
+
+/* Runs guest instructions and dispatches int 0x80 until exit or a stop/error. */
+int tcw_guest_run(struct tcw_cpu *cpu, struct tcw_memory *memory,
+                  const struct tcw_syscall_host *host,
+                  struct tcw_syscall_state *state, uint64_t max_steps);
 
 #endif
