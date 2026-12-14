@@ -365,6 +365,16 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* umask returns the previous mask and stores only permission bits. */
+    cpu.registers[TCW_EAX] = 60;
+    cpu.registers[TCW_EBX] = 0027;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EBX] = 07777;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0027);
+    assert(state.umask_value == 0777);
+
     /* getrlimit and ugetrlimit expose the guest's fixed i386 limits. */
     cpu.registers[TCW_EAX] = 76;
     cpu.registers[TCW_EBX] = 7;
