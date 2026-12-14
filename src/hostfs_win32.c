@@ -350,7 +350,7 @@ static int host_pipe(int descriptors[2], void *context)
     fs->handles[slots[1]] = write_handle;
     for (i = 0; i < 2; ++i) {
         fs->directory_flags[slots[i]] = 0;
-        fs->directory_paths[slots[i]][0] = '\\0';
+        fs->directory_paths[slots[i]][0] = '\0';
         fs->search_states[slots[i]] = 0;
         fs->searches[slots[i]] = NULL;
         fs->directory_offsets[slots[i]] = 0;
