@@ -10,6 +10,11 @@
 struct tcw_hostfs_win32 {
     char root[MAX_PATH];
     void *handles[TCW_HOSTFS_MAX_FILES];
+    void *searches[TCW_HOSTFS_MAX_FILES];
+    WIN32_FIND_DATAA find_data[TCW_HOSTFS_MAX_FILES];
+    char directory_paths[TCW_HOSTFS_MAX_FILES][MAX_PATH];
+    unsigned char directory_flags[TCW_HOSTFS_MAX_FILES];
+    unsigned char search_states[TCW_HOSTFS_MAX_FILES];
 };
 
 /* root is the host directory exposed as guest /. */
