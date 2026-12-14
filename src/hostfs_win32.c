@@ -329,6 +329,37 @@ static int host_close(int fd, void *context)
     return CloseHandle(h) ? 0 : -LINUX_EIO;
 }
 
+static int host_pipe(int descriptors[2], void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    SECURITY_ATTRIBUTES security;
+    HANDLE read_handle, write_handle;
+    size_t slots[2], found = 0, i;
+    security.nLength = sizeof(security);
+    security.lpSecurityDescriptor = NULL;
+    security.bInheritHandle = FALSE;
+    for (i = 0; i < TCW_HOSTFS_MAX_FILES && found < 2; ++i) {
+        if (!fs->handles[i])
+            slots[found++] = i;
+    }
+    if (found != 2)
+        return -LINUX_EMFILE;
+    if (!CreatePipe(&read_handle, &write_handle, &security, 0))
+        return win_error(GetLastError());
+    fs->handles[slots[0]] = read_handle;
+    fs->handles[slots[1]] = write_handle;
+    for (i = 0; i < 2; ++i) {
+        fs->directory_flags[slots[i]] = 0;
+        fs->directory_paths[slots[i]][0] = '\\0';
+        fs->search_states[slots[i]] = 0;
+        fs->searches[slots[i]] = NULL;
+        fs->directory_offsets[slots[i]] = 0;
+    }
+    descriptors[0] = (int)slots[0] + 3;
+    descriptors[1] = (int)slots[1] + 3;
+    return 0;
+}
+
 static int host_sync(int fd, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -657,6 +688,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->close = host_close;
     host->dup = host_dup;
     host->sync = host_sync;
+    host->pipe = host_pipe;
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
