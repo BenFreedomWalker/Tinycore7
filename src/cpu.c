@@ -174,6 +174,12 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         cpu->eip = ip;
         cpu->halted = 1;
         return TCW_CPU_HALTED;
+    } else if (op == 0xCD) {
+        rc = fetch8(memory, &ip, &rel);
+        if (rc != TCW_CPU_OK) return rc;
+        if (rel != 0x80) return TCW_CPU_E_OPCODE;
+        cpu->eip = ip;
+        return TCW_CPU_SYSCALL;
     } else if (op == 0x68) {
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
@@ -232,8 +238,11 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         reg = (modrm >> 3) & 7u;
         rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
         if (rc != TCW_CPU_OK) return rc;
-        rc = read_operand(cpu, memory, &rmop, &a);
-        if (rc != TCW_CPU_OK) return rc;
+        a = 0;
+        if (op != 0x89) {
+            rc = read_operand(cpu, memory, &rmop, &a);
+            if (rc != TCW_CPU_OK) return rc;
+        }
         b = cpu->registers[reg];
         switch (op) {
         case 0x89: rc = write_operand(cpu, writable, &rmop, b); break;
@@ -272,7 +281,7 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     return TCW_CPU_OK;
 }
 
-int tcw_cpu_run(struct tcw_cpu *cpu, const struct tcw_memory *memory,
+int tcw_cpu_run(struct tcw_cpu *cpu, struct tcw_memory *memory,
                 uint64_t max_steps)
 {
     uint64_t i;
@@ -291,6 +300,7 @@ const char *tcw_cpu_error(int error)
     case TCW_CPU_OK: return "success";
     case TCW_CPU_HALTED: return "guest halted";
     case TCW_CPU_STEP_LIMIT: return "instruction limit reached";
+    case TCW_CPU_SYSCALL: return "Linux system call trap";
     case TCW_CPU_E_ARGUMENT: return "invalid argument";
     case TCW_CPU_E_MEMORY: return "guest memory access or instruction fetch failed";
     case TCW_CPU_E_OPCODE: return "unsupported opcode or instruction form";
