@@ -800,6 +800,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 224: /* gettid */
         result = 1;
         break;
+    case 158: /* sched_yield */
+        /* The guest currently runs one thread; there is nothing to yield to. */
+        result = 0;
+        break;
     case 24: /* getuid */
     case 47: /* getgid */
     case 49: /* geteuid */
