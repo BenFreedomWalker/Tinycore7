@@ -52,7 +52,7 @@ struct tcw_syscall_state {
 };
 
 /* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
- * Implemented calls: exit(1), time(13), gettimeofday(78), unlink(10), rename(38), mkdir(39), rmdir(40), read(3), write(4), open(5), close(6), chdir(12), lseek(19), access(33), getcwd(183), stat64(195), fstat64(197), getdents64(220), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
+ * Implemented calls: exit(1), time(13), gettimeofday(78), getuid32(199), getgid32(200), geteuid32(201), getegid32(202), unlink(10), rename(38), mkdir(39), rmdir(40), read(3), write(4), open(5), close(6), chdir(12), lseek(19), access(33), getcwd(183), stat64(195), fstat64(197), getdents64(220), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
  * Unsupported calls return -ENOSYS in guest EAX. */
 /* Reserves a page-aligned guest heap interval for Linux brk(2). */
 int tcw_syscall_set_heap(struct tcw_syscall_state *state,
