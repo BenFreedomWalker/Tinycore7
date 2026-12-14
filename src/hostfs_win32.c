@@ -236,6 +236,38 @@ static void store_u64(unsigned char *buffer, size_t offset, uint64_t value)
     memcpy(buffer + offset, &value, sizeof(value));
 }
 
+
+static int host_fstat64(int fd, void *buffer, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE h = get_handle(fs, fd);
+    BY_HANDLE_FILE_INFORMATION info;
+    unsigned char *out = (unsigned char *)buffer;
+    uint64_t size;
+    uint32_t mode;
+    if (h == INVALID_HANDLE_VALUE)
+        return -LINUX_EBADF;
+    if (!GetFileInformationByHandle(h, &info))
+        return win_error(GetLastError());
+    memset(out, 0, 96);
+    size = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    mode = (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ?
+           0040000u : 0100000u;
+    mode |= 0444u;
+    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_READONLY))
+        mode |= 0222u;
+    store_u32(out, 16, mode);
+    store_u32(out, 20, info.nNumberOfLinks);
+    store_u32(out, 24, 0u);
+    store_u32(out, 28, 0u);
+    store_u64(out, 44, size);
+    store_u32(out, 52, 4096u);
+    store_u64(out, 56, (size + 511u) / 512u);
+    store_u64(out, 88, ((uint64_t)info.nFileIndexHigh << 32) |
+                       info.nFileIndexLow);
+    return 0;
+}
+
 static int host_stat64(const char *path, void *buffer, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -330,6 +362,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
+    host->fstat64 = host_fstat64;
     host->context = fs;
 }
 
