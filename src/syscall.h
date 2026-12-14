@@ -15,6 +15,8 @@ enum {
 struct tcw_syscall_host {
     int64_t (*read)(int fd, void *buffer, size_t count, void *context);
     int64_t (*write)(int fd, const void *buffer, size_t count, void *context);
+    int (*open)(const char *path, uint32_t flags, uint32_t mode, void *context);
+    int (*close)(int fd, void *context);
     void *context;
 };
 
@@ -38,7 +40,7 @@ struct tcw_syscall_state {
 };
 
 /* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
- * Implemented calls: exit(1), read(3), write(4), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
+ * Implemented calls: exit(1), read(3), write(4), open(5), close(6), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
  * Unsupported calls return -ENOSYS in guest EAX. */
 /* Reserves a page-aligned guest heap interval for Linux brk(2). */
 int tcw_syscall_set_heap(struct tcw_syscall_state *state,
