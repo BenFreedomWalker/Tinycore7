@@ -661,6 +661,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                  host->dup((int)cpu->registers[TCW_EBX],
                            (int)cpu->registers[TCW_ECX], host->context);
         break;
+    case 118: /* fsync */
+    case 148: /* fdatasync */
+        result = (!host || !host->sync) ? -LINUX_ENOSYS :
+                 host->sync((int)cpu->registers[TCW_EBX], host->context);
+        break;
     case 10: /* unlink */
         result = guest_unlink(memory, cpu->registers[TCW_EBX], host);
         break;
