@@ -20,8 +20,8 @@ build/tcw-image-test: src/elf.c src/elf.h src/loader.c src/loader.h src/memory.c
 build/tcw-cpu-test: src/memory.c src/memory.h src/cpu.c src/cpu.h tests/test_cpu.c | build
 	$(CC) $(CFLAGS) -o $@ src/memory.c src/cpu.c tests/test_cpu.c
 
-build/tcw-syscall-test: src/memory.c src/memory.h src/cpu.h src/syscall.c src/syscall.h tests/test_syscall.c | build
-	$(CC) $(CFLAGS) -o $@ src/memory.c src/syscall.c tests/test_syscall.c
+build/tcw-syscall-test: src/memory.c src/memory.h src/cpu.h src/syscall.c src/syscall.h src/hostfs_win32.c src/hostfs_win32.h tests/test_syscall.c | build
+	$(CC) $(CFLAGS) -o $@ src/memory.c src/syscall.c src/hostfs_win32.c tests/test_syscall.c
 
 test: all
 	./build/tcw-loader-test
