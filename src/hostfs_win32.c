@@ -83,7 +83,8 @@ static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
     full_len = strlen(full);
     if (full_len < root_len ||
         _strnicmp(full, fs->root, root_len) != 0 ||
-        (full[root_len] != '\\' && full[root_len] != '\0'))
+        (fs->root[root_len - 1u] != '\\' &&
+         full[root_len] != '\\' && full[root_len] != '\0'))
         return 0;
 
     /* Reject reparse points in existing path components. This blocks
