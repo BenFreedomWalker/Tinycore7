@@ -8,8 +8,68 @@
 enum {
     LINUX_EFAULT = 14,
     LINUX_EIO = 5,
+    LINUX_ENOMEM = 12,
     LINUX_ENOSYS = 38
 };
+
+#define TCW_GUEST_PAGE_SIZE 4096u
+
+int tcw_syscall_set_heap(struct tcw_syscall_state *state,
+                         uint32_t base, uint32_t limit)
+{
+    if (!state || (base & (TCW_GUEST_PAGE_SIZE - 1u)) != 0 ||
+        (limit & (TCW_GUEST_PAGE_SIZE - 1u)) != 0 ||
+        limit <= base)
+        return TCW_SYSCALL_E_ARGUMENT;
+    state->brk_base = base;
+    state->brk_current = base;
+    state->brk_limit = limit;
+    state->brk_mapped = 0;
+    return TCW_SYSCALL_OK;
+}
+
+static int32_t guest_brk(struct tcw_memory *memory,
+                         struct tcw_syscall_state *state,
+                         uint32_t requested)
+{
+    uint64_t bytes, rounded;
+    size_t needed;
+    int rc;
+
+    if (!state->brk_limit)
+        return -LINUX_ENOMEM;
+    if (requested == 0)
+        return (int32_t)state->brk_current;
+    if (requested < state->brk_base || requested > state->brk_limit)
+        return (int32_t)state->brk_current;
+
+    bytes = (uint64_t)requested - state->brk_base;
+    rounded = (bytes + TCW_GUEST_PAGE_SIZE - 1u) &
+              ~((uint64_t)TCW_GUEST_PAGE_SIZE - 1u);
+    needed = (size_t)rounded;
+
+    if (needed != state->brk_mapped) {
+        if (needed == 0) {
+            if (state->brk_mapped != 0) {
+                rc = tcw_memory_unmap(memory, state->brk_base);
+                if (rc != TCW_MEMORY_OK)
+                    return (int32_t)state->brk_current;
+            }
+        } else if (state->brk_mapped == 0) {
+            rc = tcw_memory_map(memory, state->brk_base, needed,
+                                TCW_MEM_READ | TCW_MEM_WRITE);
+            if (rc != TCW_MEMORY_OK)
+                return (int32_t)state->brk_current;
+        } else {
+            rc = tcw_memory_resize(memory, state->brk_base, needed);
+            if (rc != TCW_MEMORY_OK)
+                return (int32_t)state->brk_current;
+        }
+        state->brk_mapped = needed;
+    }
+    state->brk_current = requested;
+    return (int32_t)state->brk_current;
+}
 
 static int32_t guest_read(struct tcw_memory *memory, uint32_t address,
                           uint32_t count,
@@ -116,6 +176,9 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = guest_write(memory, cpu->registers[TCW_ECX],
                              cpu->registers[TCW_EDX], host,
                              (int)cpu->registers[TCW_EBX]);
+        break;
+    case 45: /* brk */
+        result = guest_brk(memory, state, cpu->registers[TCW_EBX]);
         break;
     default:
         result = -LINUX_ENOSYS;
