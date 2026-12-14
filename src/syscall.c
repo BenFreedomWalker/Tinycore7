@@ -335,6 +335,20 @@ static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
     return host->close(fd, host->context);
 }
 
+static int32_t guest_lseek(int fd, int32_t offset, uint32_t whence,
+                           const struct tcw_syscall_host *host)
+{
+    int64_t result;
+    if (!host || !host->seek)
+        return -LINUX_ENOSYS;
+    if (whence > 2u)
+        return -LINUX_EINVAL;
+    result = host->seek(fd, offset, whence, host->context);
+    if (result < INT32_MIN || result > INT32_MAX)
+        return -LINUX_EINVAL;
+    return (int32_t)result;
+}
+
 int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                          const struct tcw_syscall_host *host,
                          struct tcw_syscall_state *state)
@@ -369,6 +383,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 19: /* lseek */
+        result = guest_lseek((int)cpu->registers[TCW_EBX],
+                             (int32_t)cpu->registers[TCW_ECX],
+                             cpu->registers[TCW_EDX], host);
         break;
     case 20: /* getpid */
         result = 1;
