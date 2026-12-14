@@ -365,6 +365,18 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* pipe2 supports zero flags; unsupported descriptor flags are rejected. */
+    cpu.registers[TCW_EAX] = 331;
+    cpu.registers[TCW_EBX] = 0x1300;
+    cpu.registers[TCW_ECX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 331;
+    cpu.registers[TCW_EBX] = 0x1300;
+    cpu.registers[TCW_ECX] = 0x80000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+
     /* fsync and fdatasync share the host durability operation. */
     cpu.registers[TCW_EAX] = 118;
     cpu.registers[TCW_EBX] = 7;
