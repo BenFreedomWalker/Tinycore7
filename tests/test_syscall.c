@@ -671,6 +671,26 @@ int main(void)
         assert((int32_t)cpu.registers[TCW_EAX] == -14);
     }
 
+    /* Legacy extended UID/GID calls use 16-bit output values. */
+    {
+        uint16_t ids[3] = { 9, 9, 9 };
+        assert(tcw_memory_write(&memory, 0x1B10, ids, sizeof(ids)) == TCW_MEMORY_OK);
+        cpu.registers[TCW_EAX] = 165;
+        cpu.registers[TCW_EBX] = 0x1B10;
+        cpu.registers[TCW_ECX] = 0x1B12;
+        cpu.registers[TCW_EDX] = 0x1B14;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert(cpu.registers[TCW_EAX] == 0);
+        assert(tcw_memory_read(&memory, 0x1B10, ids, sizeof(ids)) == TCW_MEMORY_OK);
+        assert(ids[0] == 0 && ids[1] == 0 && ids[2] == 0);
+        cpu.registers[TCW_EAX] = 170;
+        cpu.registers[TCW_EBX] = 0;
+        cpu.registers[TCW_ECX] = 0x1B12;
+        cpu.registers[TCW_EDX] = 0x1B14;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert(cpu.registers[TCW_EAX] == 0);
+    }
+
     /* 32-bit identity syscalls return the effective host-independent IDs. */
     cpu.registers[TCW_EAX] = 199;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
