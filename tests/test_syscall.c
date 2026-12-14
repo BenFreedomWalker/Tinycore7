@@ -36,6 +36,21 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
     return (int64_t)count;
 }
 
+static int host_open(const char *path, uint32_t flags, uint32_t mode,
+                      void *context)
+{
+    (void)context;
+    if (strcmp(path, "/etc/passwd") != 0 || flags != 0 || mode != 0)
+        return -2;
+    return 7;
+}
+
+static int host_close(int fd, void *context)
+{
+    (void)context;
+    return fd == 7 ? 0 : -9;
+}
+
 int main(void)
 {
     struct tcw_memory memory;
@@ -44,7 +59,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -190,6 +205,26 @@ int main(void)
     }
     cpu.registers[TCW_EAX] = 122;
     cpu.registers[TCW_EBX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
+    /* open/close pass guest paths and descriptors through host callbacks. */
+    assert(tcw_memory_write(&memory, 0x1500, "/etc/passwd", 12) ==
+           TCW_MEMORY_OK);
+    cpu.registers[TCW_EAX] = 5;
+    cpu.registers[TCW_EBX] = 0x1500;
+    cpu.registers[TCW_ECX] = 0;
+    cpu.registers[TCW_EDX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 7);
+    cpu.registers[TCW_EAX] = 6;
+    cpu.registers[TCW_EBX] = 7;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 5;
+    cpu.registers[TCW_EBX] = 0x9000;
+    cpu.registers[TCW_ECX] = 0;
+    cpu.registers[TCW_EDX] = 0;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
