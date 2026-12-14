@@ -1,8 +1,12 @@
 #include "cpu.h"
 
-#include <stddef.h>
-
 #define FLAG_ARITH (TCW_EFLAGS_CF | TCW_EFLAGS_ZF | TCW_EFLAGS_SF | TCW_EFLAGS_OF)
+
+struct operand {
+    unsigned is_register;
+    unsigned reg;
+    uint32_t address;
+};
 
 static int fetch8(const struct tcw_memory *m, uint32_t *ip, uint8_t *v)
 {
@@ -16,39 +20,120 @@ static int fetch32(const struct tcw_memory *m, uint32_t *ip, uint32_t *v)
 {
     uint8_t b[4];
     unsigned i;
-    for (i = 0; i < 4; ++i) {
-        if (fetch8(m, ip, &b[i]) != TCW_CPU_OK)
-            return TCW_CPU_E_MEMORY;
-    }
+    for (i = 0; i < 4; ++i)
+        if (fetch8(m, ip, &b[i]) != TCW_CPU_OK) return TCW_CPU_E_MEMORY;
     *v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
          ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
     return TCW_CPU_OK;
 }
 
+static int decode_rm(struct tcw_cpu *c, const struct tcw_memory *m,
+                     uint32_t *ip, uint8_t modrm, struct operand *out)
+{
+    unsigned mod = modrm >> 6;
+    unsigned rm = modrm & 7u;
+    uint32_t base = 0, index = 0, disp = 0;
+    uint8_t sib;
+    int rc;
+    if (mod == 3) {
+        out->is_register = 1;
+        out->reg = rm;
+        out->address = 0;
+        return TCW_CPU_OK;
+    }
+    out->is_register = 0;
+    if (rm == 4) {
+        rc = fetch8(m, ip, &sib);
+        if (rc != TCW_CPU_OK) return rc;
+        {
+            unsigned scale = sib >> 6;
+            unsigned idx = (sib >> 3) & 7u;
+            unsigned b = sib & 7u;
+            if (idx != 4) index = c->registers[idx] << scale;
+            if (mod == 0 && b == 5) {
+                rc = fetch32(m, ip, &base);
+                if (rc != TCW_CPU_OK) return rc;
+            } else base = c->registers[b];
+        }
+    } else if (mod == 0 && rm == 5) {
+        rc = fetch32(m, ip, &base);
+        if (rc != TCW_CPU_OK) return rc;
+    } else {
+        base = c->registers[rm];
+    }
+    if (mod == 1) {
+        uint8_t d;
+        rc = fetch8(m, ip, &d);
+        if (rc != TCW_CPU_OK) return rc;
+        disp = (uint32_t)(int32_t)(int8_t)d;
+    } else if (mod == 2) {
+        rc = fetch32(m, ip, &disp);
+        if (rc != TCW_CPU_OK) return rc;
+    }
+    out->address = base + index + disp;
+    return TCW_CPU_OK;
+}
+
+static int read_operand(const struct tcw_cpu *c, const struct tcw_memory *m,
+                        const struct operand *o, uint32_t *v)
+{
+    if (o->is_register) { *v = c->registers[o->reg]; return TCW_CPU_OK; }
+    return tcw_memory_read(m, o->address, v, 4) == TCW_MEMORY_OK ?
+           TCW_CPU_OK : TCW_CPU_E_MEMORY;
+}
+
+static int write_operand(struct tcw_cpu *c, struct tcw_memory *m,
+                         const struct operand *o, uint32_t v)
+{
+    if (o->is_register) { c->registers[o->reg] = v; return TCW_CPU_OK; }
+    return tcw_memory_write(m, o->address, &v, 4) == TCW_MEMORY_OK ?
+           TCW_CPU_OK : TCW_CPU_E_MEMORY;
+}
+
 static void set_sz(struct tcw_cpu *c, uint32_t value)
 {
     c->eflags &= ~(TCW_EFLAGS_ZF | TCW_EFLAGS_SF);
-    if (value == 0) c->eflags |= TCW_EFLAGS_ZF;
+    if (!value) c->eflags |= TCW_EFLAGS_ZF;
     if (value & 0x80000000u) c->eflags |= TCW_EFLAGS_SF;
 }
 
-static void add32(struct tcw_cpu *c, uint32_t a, uint32_t b)
+static uint32_t add32(struct tcw_cpu *c, uint32_t a, uint32_t b)
 {
-    uint64_t wide = (uint64_t)a + (uint64_t)b;
+    uint64_t wide = (uint64_t)a + b;
     uint32_t r = (uint32_t)wide;
     c->eflags &= ~FLAG_ARITH;
     if (wide >> 32) c->eflags |= TCW_EFLAGS_CF;
     if ((~(a ^ b) & (a ^ r)) & 0x80000000u) c->eflags |= TCW_EFLAGS_OF;
     set_sz(c, r);
+    return r;
 }
 
-static void sub32(struct tcw_cpu *c, uint32_t a, uint32_t b)
+static uint32_t sub32(struct tcw_cpu *c, uint32_t a, uint32_t b)
 {
     uint32_t r = a - b;
     c->eflags &= ~FLAG_ARITH;
     if (a < b) c->eflags |= TCW_EFLAGS_CF;
     if (((a ^ b) & (a ^ r)) & 0x80000000u) c->eflags |= TCW_EFLAGS_OF;
     set_sz(c, r);
+    return r;
+}
+
+static int push32(struct tcw_cpu *c, struct tcw_memory *m, uint32_t v)
+{
+    uint32_t sp = c->registers[TCW_ESP] - 4u;
+    if (tcw_memory_write(m, sp, &v, 4) != TCW_MEMORY_OK)
+        return TCW_CPU_E_MEMORY;
+    c->registers[TCW_ESP] = sp;
+    return TCW_CPU_OK;
+}
+
+static int pop32(struct tcw_cpu *c, const struct tcw_memory *m, uint32_t *v)
+{
+    uint32_t sp = c->registers[TCW_ESP];
+    if (tcw_memory_read(m, sp, v, 4) != TCW_MEMORY_OK)
+        return TCW_CPU_E_MEMORY;
+    c->registers[TCW_ESP] = sp + 4u;
+    return TCW_CPU_OK;
 }
 
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry)
@@ -61,12 +146,14 @@ void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry)
 
 int tcw_cpu_step(struct tcw_cpu *cpu, const struct tcw_memory *memory)
 {
-    uint32_t ip, imm, old, result;
-    uint8_t op, rel;
+    struct tcw_memory *writable = (struct tcw_memory *)memory;
+    struct operand rmop;
+    uint32_t ip, imm, a, b, result;
+    uint8_t op, modrm, rel;
+    unsigned reg;
     int rc;
     if (!cpu || !memory) return TCW_CPU_E_ARGUMENT;
     if (cpu->halted) return TCW_CPU_HALTED;
-
     ip = cpu->eip;
     rc = fetch8(memory, &ip, &op);
     if (rc != TCW_CPU_OK) return rc;
@@ -75,66 +162,112 @@ int tcw_cpu_step(struct tcw_cpu *cpu, const struct tcw_memory *memory)
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
         cpu->registers[op - 0xB8] = imm;
+    } else if (op >= 0x50 && op <= 0x57) {
+        rc = push32(cpu, writable, cpu->registers[op - 0x50]);
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op >= 0x58 && op <= 0x5F) {
+        rc = pop32(cpu, memory, &cpu->registers[op - 0x58]);
+        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0x90) {
         /* NOP */
     } else if (op == 0xF4) {
         cpu->eip = ip;
         cpu->halted = 1;
         return TCW_CPU_HALTED;
-    } else if (op == 0x05 || op == 0x2D || op == 0x35 || op == 0x3D) {
+    } else if (op == 0x68) {
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
-        old = cpu->registers[TCW_EAX];
-        if (op == 0x05) {
-            add32(cpu, old, imm);
-            cpu->registers[TCW_EAX] = old + imm;
-        } else if (op == 0x2D) {
-            sub32(cpu, old, imm);
-            cpu->registers[TCW_EAX] = old - imm;
-        } else if (op == 0x35) {
-            result = old ^ imm;
-            cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
-            set_sz(cpu, result);
-            cpu->registers[TCW_EAX] = result;
-        } else {
-            sub32(cpu, old, imm);
+        rc = push32(cpu, writable, imm);
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0x6A) {
+        rc = fetch8(memory, &ip, &rel);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = push32(cpu, writable, (uint32_t)(int32_t)(int8_t)rel);
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0xC3) {
+        rc = pop32(cpu, memory, &ip);
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0xE8 || op == 0xE9) {
+        rc = fetch32(memory, &ip, &imm);
+        if (rc != TCW_CPU_OK) return rc;
+        if (op == 0xE8) {
+            rc = push32(cpu, writable, ip);
+            if (rc != TCW_CPU_OK) return rc;
         }
-    } else if (op >= 0x40 && op <= 0x47) {
-        unsigned r = op - 0x40;
-        old = cpu->registers[r];
-        result = old + 1u;
-        {
-            uint32_t carry = cpu->eflags & TCW_EFLAGS_CF;
-            add32(cpu, old, 1u);
-            cpu->eflags = (cpu->eflags & ~TCW_EFLAGS_CF) | carry;
-        }
-        cpu->registers[r] = result;
-    } else if (op >= 0x48 && op <= 0x4F) {
-        unsigned r = op - 0x48;
-        old = cpu->registers[r];
-        result = old - 1u;
-        {
-            uint32_t carry = cpu->eflags & TCW_EFLAGS_CF;
-            sub32(cpu, old, 1u);
-            cpu->eflags = (cpu->eflags & ~TCW_EFLAGS_CF) | carry;
-        }
-        cpu->registers[r] = result;
+        ip += (int32_t)imm;
     } else if (op == 0xEB || op == 0x74 || op == 0x75) {
         rc = fetch8(memory, &ip, &rel);
         if (rc != TCW_CPU_OK) return rc;
         if (op == 0xEB ||
             (op == 0x74 && (cpu->eflags & TCW_EFLAGS_ZF)) ||
-            (op == 0x75 && !(cpu->eflags & TCW_EFLAGS_ZF))) {
-            ip = (uint32_t)(ip + (int32_t)(int8_t)rel);
-        }
-    } else if (op == 0xE9) {
+            (op == 0x75 && !(cpu->eflags & TCW_EFLAGS_ZF)))
+            ip += (int32_t)(int8_t)rel;
+    } else if (op == 0x05 || op == 0x2D || op == 0x35 || op == 0x3D) {
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
-        ip = (uint32_t)(ip + (int32_t)imm);
+        a = cpu->registers[TCW_EAX];
+        if (op == 0x05) cpu->registers[TCW_EAX] = add32(cpu, a, imm);
+        else if (op == 0x2D) cpu->registers[TCW_EAX] = sub32(cpu, a, imm);
+        else if (op == 0x35) {
+            result = a ^ imm;
+            cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            set_sz(cpu, result);
+            cpu->registers[TCW_EAX] = result;
+        } else (void)sub32(cpu, a, imm);
+    } else if (op >= 0x40 && op <= 0x47) {
+        reg = op - 0x40; a = cpu->registers[reg];
+        { uint32_t cf = cpu->eflags & TCW_EFLAGS_CF;
+          cpu->registers[reg] = add32(cpu, a, 1);
+          cpu->eflags = (cpu->eflags & ~TCW_EFLAGS_CF) | cf; }
+    } else if (op >= 0x48 && op <= 0x4F) {
+        reg = op - 0x48; a = cpu->registers[reg];
+        { uint32_t cf = cpu->eflags & TCW_EFLAGS_CF;
+          cpu->registers[reg] = sub32(cpu, a, 1);
+          cpu->eflags = (cpu->eflags & ~TCW_EFLAGS_CF) | cf; }
+    } else if (op == 0x89 || op == 0x8B || op == 0x01 || op == 0x03 ||
+               op == 0x29 || op == 0x2B || op == 0x31 || op == 0x33 ||
+               op == 0x39 || op == 0x3B || op == 0x85) {
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        reg = (modrm >> 3) & 7u;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = read_operand(cpu, memory, &rmop, &a);
+        if (rc != TCW_CPU_OK) return rc;
+        b = cpu->registers[reg];
+        switch (op) {
+        case 0x89: rc = write_operand(cpu, writable, &rmop, b); break;
+        case 0x8B: cpu->registers[reg] = a; break;
+        case 0x01: rc = write_operand(cpu, writable, &rmop, add32(cpu, a, b)); break;
+        case 0x03: cpu->registers[reg] = add32(cpu, b, a); break;
+        case 0x29: rc = write_operand(cpu, writable, &rmop, sub32(cpu, a, b)); break;
+        case 0x2B: cpu->registers[reg] = sub32(cpu, b, a); break;
+        case 0x31:
+            result = a ^ b; cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            set_sz(cpu, result); rc = write_operand(cpu, writable, &rmop, result); break;
+        case 0x33:
+            result = b ^ a; cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            set_sz(cpu, result); cpu->registers[reg] = result; break;
+        case 0x39: (void)sub32(cpu, a, b); break;
+        case 0x3B: (void)sub32(cpu, b, a); break;
+        case 0x85:
+            result = a & b; cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            set_sz(cpu, result); break;
+        }
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0xC7) {
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        if (((modrm >> 3) & 7u) != 0) return TCW_CPU_E_OPCODE;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = fetch32(memory, &ip, &imm);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = write_operand(cpu, writable, &rmop, imm);
+        if (rc != TCW_CPU_OK) return rc;
     } else {
         return TCW_CPU_E_OPCODE;
     }
-
     cpu->eip = ip;
     return TCW_CPU_OK;
 }
@@ -159,8 +292,8 @@ const char *tcw_cpu_error(int error)
     case TCW_CPU_HALTED: return "guest halted";
     case TCW_CPU_STEP_LIMIT: return "instruction limit reached";
     case TCW_CPU_E_ARGUMENT: return "invalid argument";
-    case TCW_CPU_E_MEMORY: return "guest instruction fetch failed";
-    case TCW_CPU_E_OPCODE: return "unsupported opcode";
+    case TCW_CPU_E_MEMORY: return "guest memory access or instruction fetch failed";
+    case TCW_CPU_E_OPCODE: return "unsupported opcode or instruction form";
     default: return "unknown CPU error";
     }
 }
