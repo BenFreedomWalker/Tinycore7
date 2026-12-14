@@ -157,6 +157,32 @@ static int32_t guest_mmap2(struct tcw_memory *memory,
     return (int32_t)base;
 }
 
+
+static int32_t guest_mprotect(struct tcw_memory *memory,
+                              const struct tcw_syscall_state *state,
+                              uint32_t base, uint32_t length,
+                              uint32_t prot)
+{
+    int slot;
+    size_t size;
+    unsigned permissions = 0;
+    if (!length || (base & (TCW_GUEST_PAGE_SIZE - 1u)) ||
+        (prot & ~(LINUX_PROT_READ | LINUX_PROT_WRITE | LINUX_PROT_EXEC)) ||
+        (uint64_t)length + TCW_GUEST_PAGE_SIZE - 1u > SIZE_MAX)
+        return -LINUX_EINVAL;
+    size = ((size_t)length + TCW_GUEST_PAGE_SIZE - 1u) &
+           ~((size_t)TCW_GUEST_PAGE_SIZE - 1u);
+    slot = mapping_slot(state, base);
+    if (slot < 0 || state->mappings[slot].size != size)
+        return -LINUX_EINVAL;
+    if (prot & LINUX_PROT_READ) permissions |= TCW_MEM_READ;
+    if (prot & LINUX_PROT_WRITE) permissions |= TCW_MEM_WRITE;
+    if (prot & LINUX_PROT_EXEC) permissions |= TCW_MEM_EXEC;
+    if (tcw_memory_protect(memory, base, permissions) != TCW_MEMORY_OK)
+        return -LINUX_EINVAL;
+    return 0;
+}
+
 static int32_t guest_munmap(struct tcw_memory *memory,
                             struct tcw_syscall_state *state,
                             uint32_t base, uint32_t length)
@@ -325,6 +351,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 45: /* brk */
         result = guest_brk(memory, state, cpu->registers[TCW_EBX]);
+        break;
+    case 125: /* mprotect */
+        result = guest_mprotect(memory, state, cpu->registers[TCW_EBX],
+                                cpu->registers[TCW_ECX],
+                                cpu->registers[TCW_EDX]);
         break;
     case 91: /* munmap */
         result = guest_munmap(memory, state, cpu->registers[TCW_EBX],
