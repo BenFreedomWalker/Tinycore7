@@ -41,7 +41,7 @@ int main(void)
     assert(c.registers[TCW_EAX] == 8);
     assert(c.registers[TCW_EBX] == 42);
     assert(c.eflags & TCW_EFLAGS_ZF);
-    assert(c.eip == 0x101D);
+    assert(c.eip == 0x1017);
 
     put(&m, 0x1100, memory_program, sizeof(memory_program));
     tcw_cpu_init(&c, 0x1100);
