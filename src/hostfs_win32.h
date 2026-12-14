@@ -9,6 +9,7 @@
 
 struct tcw_hostfs_win32 {
     char root[MAX_PATH];
+    char cwd_guest[MAX_PATH];
     void *handles[TCW_HOSTFS_MAX_FILES];
     void *searches[TCW_HOSTFS_MAX_FILES];
     WIN32_FIND_DATAA find_data[TCW_HOSTFS_MAX_FILES];
