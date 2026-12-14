@@ -30,6 +30,7 @@ int main(void)
         0x5E,                               /* pop esi */
         0xF4
     };
+    const uint8_t syscall_program[] = { 0xCD, 0x80, 0xF4 };
     assert(tcw_memory_init(&m, 32) == TCW_MEMORY_OK);
     assert(tcw_memory_map(&m, 0x1000, 0x1000,
                           TCW_MEM_READ | TCW_MEM_WRITE | TCW_MEM_EXEC) == TCW_MEMORY_OK);
@@ -52,6 +53,22 @@ int main(void)
     assert(tcw_memory_read(&m, 0x2000, &value, 4) == TCW_MEMORY_OK);
     assert(value == 0x12345678u);
     assert(c.registers[TCW_ESP] == 0x2FF0);
+
+    put(&m, 0x1200, syscall_program, sizeof(syscall_program));
+    tcw_cpu_init(&c, 0x1200);
+    c.registers[TCW_EAX] = 4;
+    c.registers[TCW_EBX] = 1;
+    c.registers[TCW_ECX] = 0x2200;
+    c.registers[TCW_EDX] = 12;
+    c.registers[TCW_ESI] = 0x1234;
+    c.registers[TCW_EDI] = 0x5678;
+    c.registers[TCW_EBP] = 0x9ABC;
+    assert(tcw_cpu_step(&c, &m) == TCW_CPU_SYSCALL);
+    assert(c.eip == 0x1202);
+    assert(c.registers[TCW_EAX] == 4 && c.registers[TCW_EBX] == 1);
+    assert(c.registers[TCW_ECX] == 0x2200 && c.registers[TCW_EDX] == 12);
+    assert(c.registers[TCW_ESI] == 0x1234 && c.registers[TCW_EDI] == 0x5678);
+    assert(c.registers[TCW_EBP] == 0x9ABC);
 
     tcw_cpu_init(&c, 0x1800);
     assert(tcw_cpu_step(&c, &m) == TCW_CPU_E_OPCODE);
