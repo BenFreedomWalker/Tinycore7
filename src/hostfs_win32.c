@@ -21,6 +21,7 @@
 #define LINUX_ENOENT 2
 #define LINUX_EINVAL 22
 #define LINUX_EIO 5
+#define LINUX_ENOTDIR 20
 #define LINUX_ENAMETOOLONG 36
 
 static int win_error(DWORD error)
@@ -137,16 +138,35 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
 
     attrs = GetFileAttributesA(full);
     if (attrs != INVALID_FILE_ATTRIBUTES &&
-        (attrs & FILE_ATTRIBUTE_DIRECTORY))
-        return -LINUX_EACCES;
-    handle = CreateFileA(full, access, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                         NULL, creation, FILE_ATTRIBUTE_NORMAL, NULL);
+        (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        if ((flags & LINUX_O_ACCMODE) != LINUX_O_RDONLY ||
+            (flags & (LINUX_O_CREAT | LINUX_O_EXCL | LINUX_O_TRUNC |
+                      LINUX_O_APPEND)))
+            return -LINUX_EACCES;
+        handle = CreateFileA(full, GENERIC_READ,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             NULL, OPEN_EXISTING,
+                             FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    } else {
+        handle = CreateFileA(full, access, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             NULL, creation, FILE_ATTRIBUTE_NORMAL, NULL);
+    }
     if (handle == INVALID_HANDLE_VALUE)
         return win_error(GetLastError());
 
     for (i = 0; i < TCW_HOSTFS_MAX_FILES; ++i)
         if (!fs->handles[i]) {
             fs->handles[i] = handle;
+            if (attrs != INVALID_FILE_ATTRIBUTES &&
+                (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+                fs->directory_flags[i] = 1;
+                strcpy(fs->directory_paths[i], full);
+            } else {
+                fs->directory_flags[i] = 0;
+                fs->directory_paths[i][0] = '\0';
+            }
+            fs->search_states[i] = 0;
+            fs->searches[i] = NULL;
             return (int)i + 3;
         }
     CloseHandle(handle);
@@ -200,6 +220,16 @@ static int host_close(int fd, void *context)
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
     HANDLE h = get_handle(fs, fd);
     if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    {
+        size_t slot = (size_t)(fd - 3);
+        if (fs->searches[slot]) {
+            FindClose((HANDLE)fs->searches[slot]);
+            fs->searches[slot] = NULL;
+        }
+        fs->search_states[slot] = 0;
+        fs->directory_flags[slot] = 0;
+        fs->directory_paths[slot][0] = '\0';
+    }
     fs->handles[fd - 3] = NULL;
     return CloseHandle(h) ? 0 : -LINUX_EIO;
 }
@@ -236,6 +266,80 @@ static void store_u64(unsigned char *buffer, size_t offset, uint64_t value)
     memcpy(buffer + offset, &value, sizeof(value));
 }
 
+
+
+static void store_u16(unsigned char *buffer, size_t offset, uint16_t value)
+{
+    memcpy(buffer + offset, &value, sizeof(value));
+}
+
+static int64_t host_getdents64(int fd, void *buffer, size_t count,
+                               void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    size_t slot, used = 0;
+    unsigned char *out = (unsigned char *)buffer;
+    char pattern[MAX_PATH];
+
+    if (fd < 3 || fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return -LINUX_EBADF;
+    slot = (size_t)(fd - 3);
+    if (!fs->handles[slot])
+        return -LINUX_EBADF;
+    if (!fs->directory_flags[slot])
+        return -LINUX_ENOTDIR;
+
+    if (fs->search_states[slot] == 0) {
+        HANDLE search;
+        if (snprintf(pattern, sizeof(pattern), "%s\\*", 
+                     fs->directory_paths[slot]) >= (int)sizeof(pattern))
+            return -LINUX_ENAMETOOLONG;
+        search = FindFirstFileA(pattern, &fs->find_data[slot]);
+        if (search == INVALID_HANDLE_VALUE) {
+            DWORD error = GetLastError();
+            if (error == ERROR_FILE_NOT_FOUND) {
+                fs->search_states[slot] = 2;
+                return 0;
+            }
+            return win_error(error);
+        }
+        fs->searches[slot] = search;
+        fs->search_states[slot] = 1;
+    }
+
+    while (fs->search_states[slot] == 1) {
+        WIN32_FIND_DATAA *entry = &fs->find_data[slot];
+        size_t name_length, record_length;
+        uint8_t type;
+        if (strcmp(entry->cFileName, ".") == 0 ||
+            strcmp(entry->cFileName, "..") == 0) {
+            if (!FindNextFileA((HANDLE)fs->searches[slot], entry)) {
+                FindClose((HANDLE)fs->searches[slot]);
+                fs->searches[slot] = NULL;
+                fs->search_states[slot] = 2;
+            }
+            continue;
+        }
+        name_length = strlen(entry->cFileName);
+        record_length = (19u + name_length + 1u + 7u) & ~(size_t)7u;
+        if (record_length > count - used)
+            break;
+        memset(out + used, 0, record_length);
+        store_u64(out + used, 0, 0);
+        store_u64(out + used, 8, 0);
+        store_u16(out + used, 16, (uint16_t)record_length);
+        type = (entry->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? 4u : 8u;
+        out[used + 18] = type;
+        memcpy(out + used + 19, entry->cFileName, name_length + 1u);
+        used += record_length;
+        if (!FindNextFileA((HANDLE)fs->searches[slot], entry)) {
+            FindClose((HANDLE)fs->searches[slot]);
+            fs->searches[slot] = NULL;
+            fs->search_states[slot] = 2;
+        }
+    }
+    return (int64_t)used;
+}
 
 static int host_fstat64(int fd, void *buffer, void *context)
 {
@@ -344,6 +448,9 @@ void tcw_hostfs_win32_destroy(struct tcw_hostfs_win32 *fs)
     if (!fs) return;
     for (i = 0; i < TCW_HOSTFS_MAX_FILES; ++i) {
         if (fs->handles[i]) {
+            if (fs->searches[i])
+                FindClose((HANDLE)fs->searches[i]);
+            fs->searches[i] = NULL;
             CloseHandle((HANDLE)fs->handles[i]);
             fs->handles[i] = NULL;
         }
@@ -363,6 +470,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->access = host_access;
     host->stat64 = host_stat64;
     host->fstat64 = host_fstat64;
+    host->getdents64 = host_getdents64;
     host->context = fs;
 }
 
