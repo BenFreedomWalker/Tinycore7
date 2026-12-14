@@ -130,6 +130,20 @@ int main(void)
                TCW_MEMORY_OK);
         assert(zeroes[0] == 0);
     }
+    cpu.registers[TCW_EAX] = 125;
+    cpu.registers[TCW_EBX] = 0x60000000;
+    cpu.registers[TCW_ECX] = 5000;
+    cpu.registers[TCW_EDX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    assert(tcw_memory_write(&memory, 0x60000000, "x", 1) ==
+           TCW_MEMORY_E_PERMISSION);
+    cpu.registers[TCW_EAX] = 125;
+    cpu.registers[TCW_EBX] = 0x60000000;
+    cpu.registers[TCW_ECX] = 5000;
+    cpu.registers[TCW_EDX] = 3;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
     cpu.registers[TCW_EAX] = 91;
     cpu.registers[TCW_EBX] = 0x60000000;
     cpu.registers[TCW_ECX] = 5000;
