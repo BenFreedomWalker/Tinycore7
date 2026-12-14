@@ -16,6 +16,7 @@ enum {
     LINUX_EFAULT = 14,
     LINUX_EINVAL = 22,
     LINUX_EIO = 5,
+    LINUX_ESRCH = 3,
     LINUX_ENOMEM = 12,
     LINUX_ENOSYS = 38,
     LINUX_ERANGE = 34
@@ -804,6 +805,13 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 64: /* getppid */
         result = 0;
+        break;
+    case 65: /* getpgrp */
+        result = 1;
+        break;
+    case 132: /* getpgid */
+        result = (cpu->registers[TCW_EBX] == 0 ||
+                  cpu->registers[TCW_EBX] == 1) ? 1 : -LINUX_ESRCH;
         break;
     case 60: /* umask */
         result = (int32_t)state->umask_value;
