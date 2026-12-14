@@ -49,18 +49,25 @@ static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
     guest++;
     if (strlen(guest) >= sizeof(relative))
         return 0;
-    for (i = 0; guest[i]; ++i) {
-        char c = guest[i];
-        if (c == ':' || c == '\\' || c < 32)
-            return 0;
-        if (c == '/' && (i == 0 || guest[i - 1] == '/'))
-            return 0;
+    {
+        size_t component = 0;
+        for (i = 0; ; ++i) {
+            char c = guest[i];
+            if (c == ':' || c == '\\\\' || (c && c < 32))
+                return 0;
+            if (c == '/' || c == '\\0') {
+                size_t length = i - component;
+                if ((length == 1 && guest[component] == '.') ||
+                    (length == 2 && guest[component] == '.' &&
+                     guest[component + 1] == '.'))
+                    return 0;
+                if (c == '/' && length == 0)
+                    return 0;
+                component = i + 1;
+                if (!c) break;
+            }
+        }
     }
-    if (strstr(guest, "/../") || strstr(guest, "/./") ||
-        strcmp(guest, "..") == 0 || strcmp(guest, ".") == 0 ||
-        (strlen(guest) >= 2 && guest[strlen(guest)-1] == '.' &&
-         guest[strlen(guest)-2] == '/'))
-        return 0;
 
     for (i = 0; guest[i]; ++i)
         relative[i] = guest[i] == '/' ? '\\' : guest[i];
