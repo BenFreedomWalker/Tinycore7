@@ -144,9 +144,9 @@ void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry)
     cpu->eflags = 0x2u;
 }
 
-int tcw_cpu_step(struct tcw_cpu *cpu, const struct tcw_memory *memory)
+int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
 {
-    struct tcw_memory *writable = (struct tcw_memory *)memory;
+    struct tcw_memory *writable = memory;
     struct operand rmop;
     uint32_t ip, imm, a, b, result;
     uint8_t op, modrm, rel;
