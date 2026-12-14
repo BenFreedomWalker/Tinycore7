@@ -83,12 +83,12 @@ static int64_t host_getdents64(int fd, void *buffer, size_t count,
     unsigned char *out = (unsigned char *)buffer;
     (void)context;
     if (fd != 8) return -9;
-    if (count < 24) return -22;
-    memset(out, 0, 24);
-    out[16] = 24;
+    if (count < 32) return -22;
+    memset(out, 0, 32);
+    out[16] = 32;
     out[18] = 8; /* DT_REG */
     memcpy(out + 19, "entry", 6);
-    return 24;
+    return 32;
 }
 
 static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
@@ -311,12 +311,12 @@ int main(void)
     cpu.registers[TCW_ECX] = 0x1700;
     cpu.registers[TCW_EDX] = 64;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
-    assert(cpu.registers[TCW_EAX] == 24);
+    assert(cpu.registers[TCW_EAX] == 32);
     {
-        unsigned char dirent[24];
+        unsigned char dirent[32];
         assert(tcw_memory_read(&memory, 0x1700, dirent, sizeof(dirent)) ==
                TCW_MEMORY_OK);
-        assert(dirent[16] == 24 && dirent[18] == 8);
+        assert(dirent[16] == 32 && dirent[18] == 8);
         assert(strcmp((const char *)dirent + 19, "entry") == 0);
     }
     cpu.registers[TCW_ECX] = 0x9000;
