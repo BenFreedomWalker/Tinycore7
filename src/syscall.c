@@ -274,20 +274,6 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
 }
 
 
-static int32_t guest_getuid32(struct tcw_memory *memory,
-                              uint32_t address, uint32_t count,
-                              const struct tcw_syscall_host *host)
-{
-    uint32_t ids[4] = {0, 0, 0, 0};
-    uint32_t amount = count < 4u ? count : 4u;
-    if (address && amount &&
-        tcw_memory_write(memory, address, ids, amount * sizeof(ids[0])) !=
-        TCW_MEMORY_OK)
-        return -LINUX_EFAULT;
-    (void)host;
-    return (int32_t)amount;
-}
-
 static int32_t guest_uname(struct tcw_memory *memory, uint32_t address)
 {
     static const char *const fields[6] = {
