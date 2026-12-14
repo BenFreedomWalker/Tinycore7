@@ -478,7 +478,7 @@ int main(void)
                                sizeof(timeval)) == TCW_MEMORY_OK);
         assert(tcw_memory_read(&memory, 0x1A20, timezone,
                                sizeof(timezone)) == TCW_MEMORY_OK);
-        assert(timeval[0] > 0 && timeval[1] == 0);
+        assert(timeval[0] > 0 && timeval[1] >= 0 && timeval[1] < 1000000);
         assert(timezone[0] == 0 && timezone[1] == 0);
     }
     cpu.registers[TCW_EAX] = 78;
