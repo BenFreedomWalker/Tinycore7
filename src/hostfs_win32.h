@@ -4,6 +4,7 @@
 #include "syscall.h"
 
 #ifdef _WIN32
+#include <windows.h>
 #define TCW_HOSTFS_MAX_FILES 64u
 
 struct tcw_hostfs_win32 {
