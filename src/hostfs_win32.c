@@ -204,6 +204,26 @@ static int host_close(int fd, void *context)
     return CloseHandle(h) ? 0 : -LINUX_EIO;
 }
 
+static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
+                         void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE h = get_handle(fs, fd);
+    LARGE_INTEGER distance, position;
+    DWORD method;
+    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    switch (whence) {
+    case 0: method = FILE_BEGIN; break;
+    case 1: method = FILE_CURRENT; break;
+    case 2: method = FILE_END; break;
+    default: return -LINUX_EINVAL;
+    }
+    distance.QuadPart = offset;
+    if (!SetFilePointerEx(h, distance, &position, method))
+        return win_error(GetLastError());
+    return position.QuadPart;
+}
+
 int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root)
 {
     DWORD n;
@@ -246,6 +266,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->write = host_write;
     host->open = host_open;
     host->close = host_close;
+    host->seek = host_seek;
     host->context = fs;
 }
 
