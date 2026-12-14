@@ -619,6 +619,16 @@ static int32_t guest_pipe(struct tcw_memory *memory, uint32_t address,
     return 0;
 }
 
+static int32_t guest_pipe2(struct tcw_memory *memory, uint32_t address,
+                             uint32_t flags,
+                             const struct tcw_syscall_host *host)
+{
+    /* CLOEXEC and NONBLOCK need descriptor flags not implemented yet. */
+    if (flags != 0)
+        return -LINUX_EINVAL;
+    return guest_pipe(memory, address, host);
+}
+
 static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
 {
     if (!host || !host->close)
@@ -674,6 +684,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 331: /* pipe2 */
+        result = guest_pipe2(memory, cpu->registers[TCW_EBX],
+                             cpu->registers[TCW_ECX], host);
         break;
     case 42: /* pipe */
         result = guest_pipe(memory, cpu->registers[TCW_EBX], host);
