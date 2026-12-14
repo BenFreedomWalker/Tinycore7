@@ -154,6 +154,31 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -22);
 
+
+    /* Basic Linux identity calls and the i386 uname layout. */
+    cpu.registers[TCW_EAX] = 20;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 1);
+    cpu.registers[TCW_EAX] = 24;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 122;
+    cpu.registers[TCW_EBX] = 0x1400;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        unsigned char utsname[390];
+        assert(tcw_memory_read(&memory, 0x1400, utsname, sizeof(utsname)) ==
+               TCW_MEMORY_OK);
+        assert(strcmp((const char *)utsname, "Linux") == 0);
+        assert(strcmp((const char *)utsname + 65, "tinycore7") == 0);
+        assert(strcmp((const char *)utsname + 260, "i686") == 0);
+    }
+    cpu.registers[TCW_EAX] = 122;
+    cpu.registers[TCW_EBX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
     cpu.registers[TCW_EAX] = 999;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
