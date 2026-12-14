@@ -224,6 +224,25 @@ static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
     return position.QuadPart;
 }
 
+
+static int host_access(const char *path, uint32_t mode, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    DWORD attrs;
+    (void)mode;
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    attrs = GetFileAttributesA(full);
+    if (attrs == INVALID_FILE_ATTRIBUTES)
+        return win_error(GetLastError());
+    if ((mode & 1u) != 0)
+        return -LINUX_EACCES; /* Windows backend has no executable-bit model. */
+    if ((mode & 2u) != 0 && (attrs & FILE_ATTRIBUTE_READONLY))
+        return -LINUX_EACCES;
+    return 0;
+}
+
 int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root)
 {
     DWORD n;
@@ -267,6 +286,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->open = host_open;
     host->close = host_close;
     host->seek = host_seek;
+    host->access = host_access;
     host->context = fs;
 }
 
