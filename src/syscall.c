@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
+#include <time.h>
 
 #define TCW_IO_CHUNK 4096u
 
@@ -209,6 +210,40 @@ static int32_t guest_munmap(struct tcw_memory *memory,
 
 
 #define TCW_UTS_FIELD_SIZE 65u
+
+
+static int32_t guest_time(struct tcw_memory *memory, uint32_t address)
+{
+    time_t now = time(NULL);
+    int32_t seconds;
+    if (now == (time_t)-1 || now > INT32_MAX)
+        return -LINUX_EIO;
+    seconds = (int32_t)now;
+    if (address && tcw_memory_write(memory, address, &seconds,
+                                    sizeof(seconds)) != TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return seconds;
+}
+
+static int32_t guest_gettimeofday(struct tcw_memory *memory,
+                                  uint32_t timeval_address,
+                                  uint32_t timezone_address)
+{
+    time_t now = time(NULL);
+    int32_t timeval[2], timezone[2] = {0, 0};
+    if (now == (time_t)-1 || now > INT32_MAX)
+        return -LINUX_EIO;
+    timeval[0] = (int32_t)now;
+    timeval[1] = 0;
+    if (tcw_memory_write(memory, timeval_address, timeval,
+                         sizeof(timeval)) != TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    if (timezone_address &&
+        tcw_memory_write(memory, timezone_address, timezone,
+                         sizeof(timezone)) != TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return 0;
+}
 
 static int32_t guest_uname(struct tcw_memory *memory, uint32_t address)
 {
@@ -630,7 +665,7 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 40: /* rmdir */
         result = guest_rmdir(memory, cpu->registers[TCW_EBX], host);
         break;
-    case 20: /* getpid */
+    case 13: /* time */\n        result = guest_time(memory, cpu->registers[TCW_EBX]);\n        break;\n    case 78: /* gettimeofday */\n        result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],\n                                    cpu->registers[TCW_ECX]);\n        break;\n    case 20: /* getpid */
         result = 1;
         break;
     case 24: /* getuid */
