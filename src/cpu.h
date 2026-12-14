@@ -14,6 +14,7 @@ enum {
     TCW_CPU_OK = 0,
     TCW_CPU_HALTED = 1,
     TCW_CPU_STEP_LIMIT = 2,
+    TCW_CPU_SYSCALL = 3,
     TCW_CPU_E_ARGUMENT = -1,
     TCW_CPU_E_MEMORY = -2,
     TCW_CPU_E_OPCODE = -3
@@ -34,11 +35,11 @@ struct tcw_cpu {
 /* Initializes a 32-bit guest CPU. EFLAGS bit 1 is always set. */
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
-/* Executes one instruction. Unsupported opcodes and memory faults are errors. */
+/* int 0x80 advances EIP and returns TCW_CPU_SYSCALL for host dispatch. */
 int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory);
 
 /* Runs at most max_steps instructions; returns HALTED, STEP_LIMIT, or an error. */
-int tcw_cpu_run(struct tcw_cpu *cpu, const struct tcw_memory *memory,
+int tcw_cpu_run(struct tcw_cpu *cpu, struct tcw_memory *memory,
                 uint64_t max_steps);
 
 const char *tcw_cpu_error(int error);
