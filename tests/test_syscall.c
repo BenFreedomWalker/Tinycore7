@@ -725,6 +725,34 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
 
+    /* Process priority is guest-local and defaults to nice 0. */
+    cpu.registers[TCW_EAX] = 96;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 20);
+    cpu.registers[TCW_EAX] = 97;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0;
+    cpu.registers[TCW_EDX] = 5;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0 && state.nice_value == 5);
+    cpu.registers[TCW_EAX] = 96;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 15);
+    cpu.registers[TCW_EAX] = 97;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 1;
+    cpu.registers[TCW_EDX] = 20;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+    cpu.registers[TCW_EBX] = 1;
+    cpu.registers[TCW_EDX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+
     cpu.registers[TCW_EAX] = 999;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
