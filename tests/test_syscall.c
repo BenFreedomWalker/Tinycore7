@@ -76,6 +76,21 @@ static int host_access(const char *path, uint32_t mode, void *context)
     return 0;
 }
 
+
+static int64_t host_getdents64(int fd, void *buffer, size_t count,
+                               void *context)
+{
+    unsigned char *out = (unsigned char *)buffer;
+    (void)context;
+    if (fd != 8) return -9;
+    if (count < 24) return -22;
+    memset(out, 0, 24);
+    out[16] = 24;
+    out[18] = 8; /* DT_REG */
+    memcpy(out + 19, "entry", 6);
+    return 24;
+}
+
 static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
                          void *context)
 {
@@ -94,7 +109,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, host_fstat64, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, host_fstat64, host_getdents64, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -288,6 +303,25 @@ int main(void)
     cpu.registers[TCW_EBX] = 99;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -9);
+
+
+    /* getdents64 copies a bounded Linux dirent64 record from the host. */
+    cpu.registers[TCW_EAX] = 220;
+    cpu.registers[TCW_EBX] = 8;
+    cpu.registers[TCW_ECX] = 0x1700;
+    cpu.registers[TCW_EDX] = 64;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 24);
+    {
+        unsigned char dirent[24];
+        assert(tcw_memory_read(&memory, 0x1700, dirent, sizeof(dirent)) ==
+               TCW_MEMORY_OK);
+        assert(dirent[16] == 24 && dirent[18] == 8);
+        assert(strcmp((const char *)dirent + 19, "entry") == 0);
+    }
+    cpu.registers[TCW_ECX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
     /* access checks a guest pathname and forwards Linux mode bits. */
     cpu.registers[TCW_EAX] = 33;
