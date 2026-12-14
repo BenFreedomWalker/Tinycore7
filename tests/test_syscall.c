@@ -365,6 +365,30 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* getrlimit and ugetrlimit expose the guest's fixed i386 limits. */
+    cpu.registers[TCW_EAX] = 76;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 0x1400;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        uint32_t limits[2] = {0, 0};
+        assert(tcw_memory_read(&memory, 0x1400, limits,
+                               sizeof(limits)) == TCW_MEMORY_OK);
+        assert(limits[0] == 67 && limits[1] == 67);
+    }
+    cpu.registers[TCW_EAX] = 191;
+    cpu.registers[TCW_EBX] = 4;
+    cpu.registers[TCW_ECX] = 0x1408;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        uint32_t limits[2] = {1, 1};
+        assert(tcw_memory_read(&memory, 0x1408, limits,
+                               sizeof(limits)) == TCW_MEMORY_OK);
+        assert(limits[0] == 0 && limits[1] == 0);
+    }
+
     /* pipe2 supports zero flags; unsupported descriptor flags are rejected. */
     cpu.registers[TCW_EAX] = 331;
     cpu.registers[TCW_EBX] = 0x1300;
