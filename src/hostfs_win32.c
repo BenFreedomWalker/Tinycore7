@@ -15,6 +15,12 @@
 #define LINUX_O_EXCL    0x80u
 #define LINUX_O_TRUNC   0x200u
 #define LINUX_O_APPEND  0x400u
+#define LINUX_O_NONBLOCK 0x800u
+#define LINUX_O_NOCTTY  0x100u
+#define LINUX_O_LARGEFILE 0x8000u
+#define LINUX_O_DIRECTORY 0x10000u
+#define LINUX_O_NOFOLLOW 0x20000u
+#define LINUX_O_CLOEXEC  0x80000u
 #define LINUX_EBADF 9
 #define LINUX_EMFILE 24
 #define LINUX_EACCES 13
@@ -120,7 +126,9 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
     if (!path_is_safe(fs, path, full, sizeof(full)))
         return -LINUX_EACCES;
     if (flags & ~(LINUX_O_ACCMODE | LINUX_O_CREAT | LINUX_O_EXCL |
-                  LINUX_O_TRUNC | LINUX_O_APPEND))
+                  LINUX_O_TRUNC | LINUX_O_APPEND | LINUX_O_NONBLOCK |
+                  LINUX_O_NOCTTY | LINUX_O_LARGEFILE | LINUX_O_DIRECTORY |
+                  LINUX_O_NOFOLLOW | LINUX_O_CLOEXEC))
         return -LINUX_EINVAL;
     switch (flags & LINUX_O_ACCMODE) {
     case LINUX_O_RDONLY: access = GENERIC_READ; break;
@@ -137,6 +145,11 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
         creation = (flags & LINUX_O_TRUNC) ? TRUNCATE_EXISTING : OPEN_EXISTING;
 
     attrs = GetFileAttributesA(full);
+    if ((flags & LINUX_O_DIRECTORY) &&
+        (attrs == INVALID_FILE_ATTRIBUTES ||
+         !(attrs & FILE_ATTRIBUTE_DIRECTORY)))
+        return attrs == INVALID_FILE_ATTRIBUTES ?
+               win_error(GetLastError()) : -LINUX_ENOTDIR;
     if (attrs != INVALID_FILE_ATTRIBUTES &&
         (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
         if ((flags & LINUX_O_ACCMODE) != LINUX_O_RDONLY ||
