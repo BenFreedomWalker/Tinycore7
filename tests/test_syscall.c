@@ -77,6 +77,14 @@ static int host_access(const char *path, uint32_t mode, void *context)
 }
 
 
+static int host_rename(const char *old_path, const char *new_path,
+                         void *context)
+{
+    (void)context;
+    return strcmp(old_path, "/tmp/old") == 0 &&
+           strcmp(new_path, "/tmp/newname") == 0 ? 0 : -2;
+}
+
 static int host_unlink(const char *path, void *context)
 {
     (void)context;
@@ -145,7 +153,7 @@ int main(void)
     struct tcw_syscall_host host = {
         host_read, host_write, host_open, host_close, host_seek, host_access,
         host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd,
-        host_unlink, host_mkdir, host_rmdir, &io
+        host_unlink, host_mkdir, host_rmdir, host_rename, &io
     };
     const unsigned char message[] = "hello";
     unsigned char received[3];
@@ -362,6 +370,15 @@ int main(void)
     cpu.registers[TCW_ECX] = 2;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -34);
+
+    /* rename forwards both guest paths. */
+    assert(tcw_memory_write(&memory, 0x1960, "/tmp/old", 9) == TCW_MEMORY_OK);
+    assert(tcw_memory_write(&memory, 0x1980, "/tmp/newname", 13) == TCW_MEMORY_OK);
+    cpu.registers[TCW_EAX] = 38;
+    cpu.registers[TCW_EBX] = 0x1960;
+    cpu.registers[TCW_ECX] = 0x1980;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
 
     /* unlink, mkdir and rmdir forward guest paths and mkdir mode. */
     assert(tcw_memory_write(&memory, 0x1900, "/tmp/file", 10) == TCW_MEMORY_OK);
