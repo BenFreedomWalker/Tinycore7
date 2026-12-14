@@ -125,3 +125,29 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     cpu->registers[TCW_EAX] = (uint32_t)result;
     return TCW_SYSCALL_OK;
 }
+
+int tcw_guest_run(struct tcw_cpu *cpu, struct tcw_memory *memory,
+                  const struct tcw_syscall_host *host,
+                  struct tcw_syscall_state *state, uint64_t max_steps)
+{
+    uint64_t step;
+    int rc;
+
+    if (!cpu || !memory || !state)
+        return TCW_SYSCALL_E_ARGUMENT;
+    for (step = 0; step < max_steps; ++step) {
+        rc = tcw_cpu_step(cpu, memory);
+        if (rc == TCW_CPU_OK)
+            continue;
+        if (rc == TCW_CPU_SYSCALL) {
+            rc = tcw_syscall_dispatch(cpu, memory, host, state);
+            if (rc != TCW_SYSCALL_OK)
+                return rc;
+            if (state->exited)
+                return TCW_GUEST_EXITED;
+            continue;
+        }
+        return rc;
+    }
+    return TCW_CPU_STEP_LIMIT;
+}
