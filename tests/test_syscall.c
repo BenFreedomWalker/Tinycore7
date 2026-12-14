@@ -77,6 +77,21 @@ static int host_access(const char *path, uint32_t mode, void *context)
 }
 
 
+static int host_chdir(const char *path, void *context)
+{
+    (void)context;
+    return strcmp(path, "/tmp") == 0 ? 0 : -2;
+}
+
+static int64_t host_getcwd(char *buffer, size_t size, void *context)
+{
+    const char cwd[] = "/tmp";
+    (void)context;
+    if (size < sizeof(cwd)) return -34;
+    memcpy(buffer, cwd, sizeof(cwd));
+    return sizeof(cwd);
+}
+
 static int64_t host_getdents64(int fd, void *buffer, size_t count,
                                void *context)
 {
@@ -109,7 +124,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, host_fstat64, host_getdents64, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -304,6 +319,27 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -9);
 
+
+
+    /* chdir and getcwd expose the guest working directory. */
+    assert(tcw_memory_write(&memory,  0x1800, "/tmp", 5) == TCW_MEMORY_OK);
+    cpu.registers[TCW_EAX] = 12;
+    cpu.registers[TCW_EBX] = 0x1800;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 183;
+    cpu.registers[TCW_EBX] = 0x1810;
+    cpu.registers[TCW_ECX] = 16;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 5);
+    {
+        char cwd[5];
+        assert(tcw_memory_read(&memory, 0x1810, cwd, sizeof(cwd)) == TCW_MEMORY_OK);
+        assert(memcmp(cwd, "/tmp", 5) == 0);
+    }
+    cpu.registers[TCW_ECX] = 2;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -34);
 
     /* getdents64 copies a bounded Linux dirent64 record from the host. */
     cpu.registers[TCW_EAX] = 220;
