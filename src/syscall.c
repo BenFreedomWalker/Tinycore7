@@ -890,6 +890,31 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = (cpu->registers[TCW_EBX] == 0 ||
                   cpu->registers[TCW_EBX] == 1) ? 1 : -LINUX_ESRCH;
         break;
+    case 96: { /* getpriority */
+        uint32_t which = cpu->registers[TCW_EBX];
+        uint32_t who = cpu->registers[TCW_ECX];
+        if (which != 0)
+            result = -LINUX_EINVAL;
+        else if (who != 0 && who != 1)
+            result = -LINUX_ESRCH;
+        else
+            result = 20 - (int32_t)state->nice_value;
+        break;
+    }
+    case 97: { /* setpriority */
+        uint32_t which = cpu->registers[TCW_EBX];
+        uint32_t who = cpu->registers[TCW_ECX];
+        int32_t nice_value = (int32_t)cpu->registers[TCW_EDX];
+        if (which != 0 || nice_value < -20 || nice_value > 19)
+            result = -LINUX_EINVAL;
+        else if (who != 0 && who != 1)
+            result = -LINUX_ESRCH;
+        else {
+            state->nice_value = (int)nice_value;
+            result = 0;
+        }
+        break;
+    }
     case 60: /* umask */
         result = (int32_t)state->umask_value;
         state->umask_value = cpu->registers[TCW_EBX] & 0777u;
