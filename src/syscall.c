@@ -7,6 +7,7 @@
 
 enum {
     LINUX_EFAULT = 14,
+    LINUX_EINVAL = 22,
     LINUX_EIO = 5,
     LINUX_ENOMEM = 12,
     LINUX_ENOSYS = 38
@@ -69,6 +70,113 @@ static int32_t guest_brk(struct tcw_memory *memory,
     }
     state->brk_current = requested;
     return (int32_t)state->brk_current;
+}
+
+
+#define LINUX_PROT_READ  0x1u
+#define LINUX_PROT_WRITE 0x2u
+#define LINUX_PROT_EXEC  0x4u
+#define LINUX_MAP_PRIVATE   0x02u
+#define LINUX_MAP_ANONYMOUS 0x20u
+#define TCW_MMAP_SEARCH_BASE 0x50000000u
+#define TCW_MMAP_SEARCH_END  0x70000000u
+
+static int mapping_slot(const struct tcw_syscall_state *state,
+                        uint32_t base)
+{
+    size_t i;
+    for (i = 0; i < state->mapping_count; ++i)
+        if (state->mappings[i].base == base)
+            return (int)i;
+    return -1;
+}
+
+static int range_is_free(const struct tcw_memory *memory,
+                         uint32_t base, size_t size)
+{
+    uint64_t end = (uint64_t)base + size;
+    size_t i;
+    if (end > UINT32_MAX + UINT64_C(1))
+        return 0;
+    for (i = 0; i < memory->count; ++i) {
+        uint64_t region_end = memory->regions[i].base +
+                              memory->regions[i].size;
+        if ((uint64_t)base < region_end &&
+            memory->regions[i].base < end)
+            return 0;
+    }
+    return 1;
+}
+
+static int32_t guest_mmap2(struct tcw_memory *memory,
+                           struct tcw_syscall_state *state,
+                           uint32_t hint, uint32_t length, uint32_t prot,
+                           uint32_t flags, int32_t fd, uint32_t page_offset)
+{
+    size_t size, i;
+    uint32_t base;
+    unsigned permissions = 0;
+
+    if (!length || (prot & ~(LINUX_PROT_READ | LINUX_PROT_WRITE |
+                             LINUX_PROT_EXEC)) ||
+        flags != (LINUX_MAP_PRIVATE | LINUX_MAP_ANONYMOUS) ||
+        fd != -1 || page_offset != 0)
+        return -LINUX_EINVAL;
+    if (state->mapping_count >= TCW_SYSCALL_MAX_MMAPS)
+        return -LINUX_ENOMEM;
+    if ((uint64_t)length + TCW_GUEST_PAGE_SIZE - 1u > SIZE_MAX)
+        return -LINUX_ENOMEM;
+    size = ((size_t)length + TCW_GUEST_PAGE_SIZE - 1u) &
+           ~((size_t)TCW_GUEST_PAGE_SIZE - 1u);
+
+    if (hint && !(hint & (TCW_GUEST_PAGE_SIZE - 1u)) &&
+        range_is_free(memory, hint, size)) {
+        base = hint;
+    } else {
+        base = TCW_MMAP_SEARCH_BASE;
+        for (;;) {
+            if (range_is_free(memory, base, size))
+                break;
+            if ((uint64_t)base + size + TCW_GUEST_PAGE_SIZE >
+                TCW_MMAP_SEARCH_END)
+                return -LINUX_ENOMEM;
+            base += (uint32_t)size;
+            base = (base + TCW_GUEST_PAGE_SIZE - 1u) &
+                   ~(TCW_GUEST_PAGE_SIZE - 1u);
+        }
+    }
+
+    if (prot & LINUX_PROT_READ) permissions |= TCW_MEM_READ;
+    if (prot & LINUX_PROT_WRITE) permissions |= TCW_MEM_WRITE;
+    if (prot & LINUX_PROT_EXEC) permissions |= TCW_MEM_EXEC;
+    if (tcw_memory_map(memory, base, size, permissions) != TCW_MEMORY_OK)
+        return -LINUX_ENOMEM;
+    i = state->mapping_count++;
+    state->mappings[i].base = base;
+    state->mappings[i].size = size;
+    return (int32_t)base;
+}
+
+static int32_t guest_munmap(struct tcw_memory *memory,
+                            struct tcw_syscall_state *state,
+                            uint32_t base, uint32_t length)
+{
+    int slot;
+    size_t size;
+    if (!length || (base & (TCW_GUEST_PAGE_SIZE - 1u)))
+        return -LINUX_EINVAL;
+    if ((uint64_t)length + TCW_GUEST_PAGE_SIZE - 1u > SIZE_MAX)
+        return -LINUX_EINVAL;
+    size = ((size_t)length + TCW_GUEST_PAGE_SIZE - 1u) &
+           ~((size_t)TCW_GUEST_PAGE_SIZE - 1u);
+    slot = mapping_slot(state, base);
+    if (slot < 0 || state->mappings[slot].size != size)
+        return -LINUX_EINVAL;
+    if (tcw_memory_unmap(memory, base) != TCW_MEMORY_OK)
+        return -LINUX_EINVAL;
+    state->mappings[slot] = state->mappings[state->mapping_count - 1u];
+    --state->mapping_count;
+    return 0;
 }
 
 static int32_t guest_read(struct tcw_memory *memory, uint32_t address,
@@ -179,6 +287,18 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 45: /* brk */
         result = guest_brk(memory, state, cpu->registers[TCW_EBX]);
+        break;
+    case 91: /* munmap */
+        result = guest_munmap(memory, state, cpu->registers[TCW_EBX],
+                              cpu->registers[TCW_ECX]);
+        break;
+    case 192: /* mmap2 */
+        result = guest_mmap2(memory, state, cpu->registers[TCW_EBX],
+                             cpu->registers[TCW_ECX],
+                             cpu->registers[TCW_EDX],
+                             cpu->registers[TCW_ESI],
+                             (int32_t)cpu->registers[TCW_EDI],
+                             cpu->registers[TCW_EBP]);
         break;
     default:
         result = -LINUX_ENOSYS;
