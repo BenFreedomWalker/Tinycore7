@@ -165,9 +165,13 @@ static HANDLE get_handle(struct tcw_hostfs_win32 *fs, int fd)
 static int64_t host_read(int fd, void *buffer, size_t count, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
-    HANDLE h = get_handle(fs, fd);
+    HANDLE h;
     DWORD amount, request = count > MAXDWORD ? MAXDWORD : (DWORD)count;
-    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (fd == 0)
+        h = GetStdHandle(STD_INPUT_HANDLE);
+    else
+        h = get_handle(fs, fd);
+    if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (!ReadFile(h, buffer, request, &amount, NULL))
         return win_error(GetLastError());
     return amount;
@@ -177,9 +181,15 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
                           void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
-    HANDLE h = get_handle(fs, fd);
+    HANDLE h;
     DWORD amount, request = count > MAXDWORD ? MAXDWORD : (DWORD)count;
-    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (fd == 1)
+        h = GetStdHandle(STD_OUTPUT_HANDLE);
+    else if (fd == 2)
+        h = GetStdHandle(STD_ERROR_HANDLE);
+    else
+        h = get_handle(fs, fd);
+    if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (!WriteFile(h, buffer, request, &amount, NULL))
         return win_error(GetLastError());
     return amount;
