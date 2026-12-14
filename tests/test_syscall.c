@@ -60,6 +60,15 @@ static int host_stat64(const char *path, void *buffer, void *context)
     return 0;
 }
 
+static int host_fstat64(int fd, void *buffer, void *context)
+{
+    (void)context;
+    if (fd != 7) return -9;
+    memset(buffer, 0, 96);
+    ((unsigned char *)buffer)[16] = 0xB6;
+    return 0;
+}
+
 static int host_access(const char *path, uint32_t mode, void *context)
 {
     (void)context;
@@ -85,7 +94,7 @@ int main(void)
     struct io_state io = {
         (const unsigned char *)"abc", 3, 0, {0}, 0
     };
-    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, &io};
+    struct tcw_syscall_host host = {host_read, host_write, host_open, host_close, host_seek, host_access, host_stat64, host_fstat64, &io};
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -263,6 +272,22 @@ int main(void)
     cpu.registers[TCW_ECX] = 0x9000;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
+    /* fstat64 obtains metadata from an open descriptor. */
+    cpu.registers[TCW_EAX] = 197;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 0x1600;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        unsigned char stat_buffer[96];
+        assert(tcw_memory_read(&memory, 0x1600, stat_buffer,
+                               sizeof(stat_buffer)) == TCW_MEMORY_OK);
+        assert(stat_buffer[16] == 0xB6);
+    }
+    cpu.registers[TCW_EBX] = 99;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -9);
 
     /* access checks a guest pathname and forwards Linux mode bits. */
     cpu.registers[TCW_EAX] = 33;
