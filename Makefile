@@ -1,19 +1,18 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -Wpedantic -std=c99
-CPPFLAGS ?=
 
 .PHONY: all test clean
 
-all: build/tcw-elf-test
+all: build/tcw-loader-test
 
 build:
 	mkdir -p build
 
-build/tcw-elf-test: src/elf.c src/elf.h tests/test_elf.c | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ src/elf.c tests/test_elf.c
+build/tcw-loader-test: src/elf.c src/elf.h src/loader.c src/loader.h tests/test_loader.c | build
+	$(CC) $(CFLAGS) -o $@ src/elf.c src/loader.c tests/test_loader.c
 
-test: build/tcw-elf-test
-	./build/tcw-elf-test /bin/true
+test: build/tcw-loader-test
+	./build/tcw-loader-test
 
 clean:
 	rm -rf build
