@@ -809,6 +809,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = (int32_t)state->umask_value;
         state->umask_value = cpu->registers[TCW_EBX] & 0777u;
         break;
+    case 80:  /* getgroups */
+    case 205: /* getgroups32 */
+        result = (int32_t)cpu->registers[TCW_EBX] < 0 ?
+                 -LINUX_EINVAL : 0;
+        break;
     case 76:  /* getrlimit */
     case 191: /* ugetrlimit */
         result = guest_getrlimit(memory, cpu->registers[TCW_EBX],
