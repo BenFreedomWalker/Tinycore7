@@ -29,6 +29,7 @@ struct tcw_syscall_host {
     int (*mkdir)(const char *path, uint32_t mode, void *context);
     int (*rmdir)(const char *path, void *context);
     int (*rename)(const char *old_path, const char *new_path, void *context);
+    int (*sync)(int fd, void *context);
     void *context;
 };
 
