@@ -727,6 +727,12 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     switch (number) {
     case 1:  /* exit */
     case 252: /* exit_group */
+        if (state->clear_child_tid) {
+            const uint32_t zero = 0;
+            (void)tcw_memory_write(memory, state->clear_child_tid,
+                                  &zero, sizeof(zero));
+            state->clear_child_tid = 0;
+        }
         state->exit_status = (int)(cpu->registers[TCW_EBX] & 0xFFu);
         state->exited = 1;
         return TCW_SYSCALL_OK;
@@ -830,6 +836,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = 1;
         break;
     case 224: /* gettid */
+        result = 1;
+        break;
+    case 258: /* set_tid_address */
+        state->clear_child_tid = cpu->registers[TCW_EBX];
         result = 1;
         break;
     case 209: /* getresuid32 */
