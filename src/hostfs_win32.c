@@ -234,6 +234,49 @@ static HANDLE get_handle(struct tcw_hostfs_win32 *fs, int fd)
     return (HANDLE)fs->handles[fd - 3];
 }
 
+static int host_dup(int old_fd, int new_fd, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE source, duplicate;
+    size_t source_slot, target_slot;
+    if (old_fd < 3 || old_fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return -LINUX_EBADF;
+    source_slot = (size_t)(old_fd - 3);
+    source = get_handle(fs, old_fd);
+    if (source == INVALID_HANDLE_VALUE)
+        return -LINUX_EBADF;
+    if (fs->directory_flags[source_slot])
+        return -LINUX_EINVAL;
+    if (new_fd < 0) {
+        for (target_slot = 0; target_slot < TCW_HOSTFS_MAX_FILES; ++target_slot)
+            if (!fs->handles[target_slot]) break;
+        if (target_slot == TCW_HOSTFS_MAX_FILES)
+            return -LINUX_EMFILE;
+        new_fd = (int)target_slot + 3;
+    } else {
+        if (new_fd < 3 || new_fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+            return -LINUX_EBADF;
+        target_slot = (size_t)(new_fd - 3);
+        if (new_fd == old_fd)
+            return new_fd;
+    }
+    if (!DuplicateHandle(GetCurrentProcess(), source, GetCurrentProcess(),
+                         &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS))
+        return win_error(GetLastError());
+    if (fs->handles[target_slot]) {
+        if (fs->searches[target_slot])
+            FindClose((HANDLE)fs->searches[target_slot]);
+        CloseHandle((HANDLE)fs->handles[target_slot]);
+    }
+    fs->handles[target_slot] = duplicate;
+    fs->directory_flags[target_slot] = 0;
+    fs->directory_paths[target_slot][0] = '\0';
+    fs->search_states[target_slot] = 0;
+    fs->searches[target_slot] = NULL;
+    fs->directory_offsets[target_slot] = 0;
+    return new_fd;
+}
+
 static int64_t host_read(int fd, void *buffer, size_t count, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -601,6 +644,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->write = host_write;
     host->open = host_open;
     host->close = host_close;
+    host->dup = host_dup;
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
