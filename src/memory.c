@@ -13,7 +13,6 @@ static int guest_range_valid(const struct tcw_memory *memory,
     if (!memory || size == 0 || (uint64_t)size > UINT64_MAX - base)
         return 0;
     end = base + (uint64_t)size;
-
     if (memory->address_bits == 32)
         return base <= UINT32_MAX && end <= UINT64_C(0x100000000);
     return memory->address_bits == 64;
@@ -22,15 +21,10 @@ static int guest_range_valid(const struct tcw_memory *memory,
 static size_t find_region(const struct tcw_memory *memory, uint64_t address)
 {
     size_t i;
-
     for (i = 0; i < memory->count; ++i) {
         const struct tcw_memory_region *region = &memory->regions[i];
-        uint64_t offset;
-
-        if (address < region->base)
-            continue;
-        offset = address - region->base;
-        if (offset < region->size)
+        if (address >= region->base &&
+            address - region->base < region->size)
             return i;
     }
     return memory->count;
@@ -48,9 +42,7 @@ int tcw_memory_init(struct tcw_memory *memory, unsigned address_bits)
 void tcw_memory_destroy(struct tcw_memory *memory)
 {
     size_t i;
-
-    if (!memory)
-        return;
+    if (!memory) return;
     for (i = 0; i < memory->count; ++i)
         free(memory->regions[i].data);
     free(memory->regions);
@@ -74,7 +66,6 @@ int tcw_memory_map(struct tcw_memory *memory, uint64_t base, size_t size,
         const struct tcw_memory_region *region = &memory->regions[i];
         uint64_t new_end = base + (uint64_t)size;
         uint64_t old_end = region->base + (uint64_t)region->size;
-
         if (base < old_end && region->base < new_end)
             return TCW_MEMORY_E_OVERLAP;
         if (insert_at == memory->count && base < region->base)
@@ -82,24 +73,22 @@ int tcw_memory_map(struct tcw_memory *memory, uint64_t base, size_t size,
     }
 
     data = (unsigned char *)calloc(1, size);
-    if (!data)
-        return TCW_MEMORY_E_HOST_ALLOC;
+    if (!data) return TCW_MEMORY_E_HOST_ALLOC;
 
     if (memory->count == memory->capacity) {
-        size_t new_capacity = memory->capacity ? memory->capacity * 2 : 8;
-        if (new_capacity < memory->capacity ||
-            new_capacity > SIZE_MAX / sizeof(*memory->regions)) {
+        size_t next = memory->capacity ? memory->capacity * 2 : 8;
+        if (next < memory->capacity || next > SIZE_MAX / sizeof(*memory->regions)) {
             free(data);
             return TCW_MEMORY_E_HOST_ALLOC;
         }
         grown = (struct tcw_memory_region *)realloc(
-            memory->regions, new_capacity * sizeof(*memory->regions));
+            memory->regions, next * sizeof(*memory->regions));
         if (!grown) {
             free(data);
             return TCW_MEMORY_E_HOST_ALLOC;
         }
         memory->regions = grown;
-        memory->capacity = new_capacity;
+        memory->capacity = next;
     }
 
     memmove(&memory->regions[insert_at + 1], &memory->regions[insert_at],
@@ -115,9 +104,7 @@ int tcw_memory_map(struct tcw_memory *memory, uint64_t base, size_t size,
 int tcw_memory_unmap(struct tcw_memory *memory, uint64_t base)
 {
     size_t i;
-
-    if (!memory)
-        return TCW_MEMORY_E_ARGUMENT;
+    if (!memory) return TCW_MEMORY_E_ARGUMENT;
     for (i = 0; i < memory->count; ++i) {
         if (memory->regions[i].base == base) {
             free(memory->regions[i].data);
@@ -134,7 +121,6 @@ int tcw_memory_protect(struct tcw_memory *memory, uint64_t base,
                        unsigned permissions)
 {
     size_t i;
-
     if (!memory || (permissions & ~TCW_MEM_VALID_FLAGS))
         return TCW_MEMORY_E_ARGUMENT;
     for (i = 0; i < memory->count; ++i) {
@@ -154,12 +140,11 @@ static int access_region(const struct tcw_memory *memory, uint64_t address,
     uint64_t offset;
     struct tcw_memory_region *region;
 
-    if (!memory || !size || (uint64_t)size > UINT64_MAX - address)
+    if (!guest_range_valid(memory, address, size))
         return TCW_MEMORY_E_RANGE;
     index = find_region(memory, address);
     if (index == memory->count)
         return TCW_MEMORY_E_NOT_MAPPED;
-
     region = &memory->regions[index];
     offset = address - region->base;
     if (offset > region->size || size > region->size - (size_t)offset)
@@ -175,12 +160,9 @@ int tcw_memory_read(const struct tcw_memory *memory, uint64_t address,
 {
     struct tcw_memory_region *region;
     int rc;
-
-    if (!destination)
-        return TCW_MEMORY_E_ARGUMENT;
+    if (!destination) return TCW_MEMORY_E_ARGUMENT;
     rc = access_region(memory, address, size, TCW_MEM_READ, &region);
-    if (rc != TCW_MEMORY_OK)
-        return rc;
+    if (rc != TCW_MEMORY_OK) return rc;
     memcpy(destination, region->data + (size_t)(address - region->base), size);
     return TCW_MEMORY_OK;
 }
@@ -190,12 +172,9 @@ int tcw_memory_write(struct tcw_memory *memory, uint64_t address,
 {
     struct tcw_memory_region *region;
     int rc;
-
-    if (!source)
-        return TCW_MEMORY_E_ARGUMENT;
+    if (!source) return TCW_MEMORY_E_ARGUMENT;
     rc = access_region(memory, address, size, TCW_MEM_WRITE, &region);
-    if (rc != TCW_MEMORY_OK)
-        return rc;
+    if (rc != TCW_MEMORY_OK) return rc;
     memcpy(region->data + (size_t)(address - region->base), source, size);
     return TCW_MEMORY_OK;
 }
@@ -205,12 +184,9 @@ int tcw_memory_fetch(const struct tcw_memory *memory, uint64_t address,
 {
     struct tcw_memory_region *region;
     int rc;
-
-    if (!destination)
-        return TCW_MEMORY_E_ARGUMENT;
+    if (!destination) return TCW_MEMORY_E_ARGUMENT;
     rc = access_region(memory, address, size, TCW_MEM_EXEC, &region);
-    if (rc != TCW_MEMORY_OK)
-        return rc;
+    if (rc != TCW_MEMORY_OK) return rc;
     memcpy(destination, region->data + (size_t)(address - region->base), size);
     return TCW_MEMORY_OK;
 }
