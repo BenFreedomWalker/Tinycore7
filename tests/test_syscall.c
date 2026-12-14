@@ -107,6 +107,53 @@ int main(void)
     assert(cpu.registers[TCW_EAX] == 0x3000);
     assert(tcw_memory_read(&memory, 0x3000, received, 1) == TCW_MEMORY_E_NOT_MAPPED);
 
+
+    /* mmap2 creates zeroed anonymous pages; munmap releases the exact mapping. */
+    memset(&state, 0, sizeof(state));
+    cpu.registers[TCW_EAX] = 192;
+    cpu.registers[TCW_EBX] = 0x60000000;
+    cpu.registers[TCW_ECX] = 5000;
+    cpu.registers[TCW_EDX] = 3;
+    cpu.registers[TCW_ESI] = 0x22;
+    cpu.registers[TCW_EDI] = UINT32_MAX;
+    cpu.registers[TCW_EBP] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x60000000);
+    {
+        unsigned char zeroes[8];
+        assert(tcw_memory_read(&memory, 0x60000000, zeroes,
+                               sizeof(zeroes)) == TCW_MEMORY_OK);
+        for (size_t i = 0; i < sizeof(zeroes); ++i) assert(zeroes[i] == 0);
+        assert(tcw_memory_write(&memory, 0x60000000, "mapped", 6) ==
+               TCW_MEMORY_OK);
+        assert(tcw_memory_read(&memory, 0x60001000, zeroes, 1) ==
+               TCW_MEMORY_OK);
+        assert(zeroes[0] == 0);
+    }
+    cpu.registers[TCW_EAX] = 91;
+    cpu.registers[TCW_EBX] = 0x60000000;
+    cpu.registers[TCW_ECX] = 5000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    assert(tcw_memory_read(&memory, 0x60000000, received, 1) ==
+           TCW_MEMORY_E_NOT_MAPPED);
+
+    /* Reject file-backed mappings and attempts to unmap non-mmap regions. */
+    cpu.registers[TCW_EAX] = 192;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 4096;
+    cpu.registers[TCW_EDX] = 3;
+    cpu.registers[TCW_ESI] = 2;
+    cpu.registers[TCW_EDI] = 0;
+    cpu.registers[TCW_EBP] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+    cpu.registers[TCW_EAX] = 91;
+    cpu.registers[TCW_EBX] = 0x1000;
+    cpu.registers[TCW_ECX] = 4096;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+
     cpu.registers[TCW_EAX] = 999;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
