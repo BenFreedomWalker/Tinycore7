@@ -257,6 +257,22 @@ static int32_t guest_time(struct tcw_memory *memory, uint32_t address)
     return seconds;
 }
 
+static int32_t guest_getresid(struct tcw_memory *memory,
+                               uint32_t real_address,
+                               uint32_t effective_address,
+                               uint32_t saved_address)
+{
+    const uint32_t zero = 0;
+    if ((real_address &&
+         tcw_memory_write(memory, real_address, &zero, sizeof(zero)) != TCW_MEMORY_OK) ||
+        (effective_address &&
+         tcw_memory_write(memory, effective_address, &zero, sizeof(zero)) != TCW_MEMORY_OK) ||
+        (saved_address &&
+         tcw_memory_write(memory, saved_address, &zero, sizeof(zero)) != TCW_MEMORY_OK))
+        return -LINUX_EFAULT;
+    return 0;
+}
+
 static int32_t guest_gettimeofday(struct tcw_memory *memory,
                                   uint32_t timeval_address,
                                   uint32_t timezone_address)
@@ -799,6 +815,12 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 224: /* gettid */
         result = 1;
+        break;
+    case 209: /* getresuid32 */
+    case 211: /* getresgid32 */
+        result = guest_getresid(memory, cpu->registers[TCW_EBX],
+                                cpu->registers[TCW_ECX],
+                                cpu->registers[TCW_EDX]);
         break;
     case 158: /* sched_yield */
         /* The guest currently runs one thread; there is nothing to yield to. */
