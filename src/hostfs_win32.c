@@ -166,6 +166,7 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
                 fs->directory_paths[i][0] = '\0';
             }
             fs->search_states[i] = 0;
+            fs->directory_offsets[i] = 0;
             fs->searches[i] = NULL;
             return (int)i + 3;
         }
@@ -322,11 +323,14 @@ static int64_t host_getdents64(int fd, void *buffer, size_t count,
         }
         name_length = strlen(entry->cFileName);
         record_length = (19u + name_length + 1u + 7u) & ~(size_t)7u;
-        if (record_length > count - used)
+        if (record_length > count - used) {
+            if (used == 0)
+                return -LINUX_EINVAL;
             break;
+        }
         memset(out + used, 0, record_length);
         store_u64(out + used, 0, 0);
-        store_u64(out + used, 8, 0);
+        store_u64(out + used, 8, ++fs->directory_offsets[slot]);
         store_u16(out + used, 16, (uint16_t)record_length);
         type = (entry->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? 4u : 8u;
         out[used + 18] = type;
