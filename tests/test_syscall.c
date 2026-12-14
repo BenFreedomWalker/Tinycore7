@@ -365,6 +365,21 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* The guest has no supplemental groups; invalid negative sizes fail. */
+    cpu.registers[TCW_EAX] = 80;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0x1400;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 205;
+    cpu.registers[TCW_EBX] = 4;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 205;
+    cpu.registers[TCW_EBX] = UINT32_MAX;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+
     /* umask returns the previous mask and stores only permission bits. */
     cpu.registers[TCW_EAX] = 60;
     cpu.registers[TCW_EBX] = 0027;
