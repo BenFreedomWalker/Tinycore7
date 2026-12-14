@@ -22,6 +22,8 @@ struct tcw_syscall_host {
     int (*stat64)(const char *path, void *buffer, void *context);
     int (*fstat64)(int fd, void *buffer, void *context);
     int64_t (*getdents64)(int fd, void *buffer, size_t count, void *context);
+    int (*chdir)(const char *path, void *context);
+    int64_t (*getcwd)(char *buffer, size_t size, void *context);
     void *context;
 };
 
@@ -36,6 +38,7 @@ struct tcw_syscall_mapping {
 struct tcw_syscall_state {
     int exited;
     int exit_status;
+    char cwd[4096];
     uint32_t brk_base;
     uint32_t brk_current;
     uint32_t brk_limit;
