@@ -308,6 +308,33 @@ static int32_t guest_write(const struct tcw_memory *memory, uint32_t address,
     return (int32_t)done;
 }
 
+#define TCW_GUEST_PATH_MAX 4096u
+
+static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
+                          uint32_t flags, uint32_t mode,
+                          const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->open)
+        return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (path[i] == '\\0')
+            return host->open(path, flags, mode, host->context);
+    }
+    return -36; /* ENAMETOOLONG */
+}
+
+static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
+{
+    if (!host || !host->close)
+        return -LINUX_ENOSYS;
+    return host->close(fd, host->context);
+}
+
 int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                          const struct tcw_syscall_host *host,
                          struct tcw_syscall_state *state)
@@ -334,6 +361,14 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = guest_write(memory, cpu->registers[TCW_ECX],
                              cpu->registers[TCW_EDX], host,
                              (int)cpu->registers[TCW_EBX]);
+        break;
+    case 5: /* open */
+        result = guest_open(memory, cpu->registers[TCW_EBX],
+                            cpu->registers[TCW_ECX],
+                            cpu->registers[TCW_EDX], host);
+        break;
+    case 6: /* close */
+        result = guest_close((int)cpu->registers[TCW_EBX], host);
         break;
     case 20: /* getpid */
         result = 1;
