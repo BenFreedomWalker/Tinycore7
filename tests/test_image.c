@@ -22,7 +22,7 @@ static void test_map_segments_and_permissions(void)
     segments[0].memory_size = 8;
     segments[0].file_size = 4;
     segments[0].flags = TCW_ELF_SEG_READ | TCW_ELF_SEG_EXEC;
-    segments[1].guest_address = 0x500000;
+    segments[1].guest_address = 0x400010;
     segments[1].memory_size = 8;
     segments[1].file_size = 4;
     segments[1].flags = TCW_ELF_SEG_READ | TCW_ELF_SEG_WRITE;
@@ -40,8 +40,8 @@ static void test_map_segments_and_permissions(void)
     CHECK(tcw_memory_read(&memory, 0x400004, bytes, 4) == TCW_MEMORY_OK);
     CHECK(bytes[0] == 0 && bytes[3] == 0);
     CHECK(tcw_memory_write(&memory, 0x400000, "FAIL", 4) == TCW_MEMORY_E_PERMISSION);
-    CHECK(tcw_memory_write(&memory, 0x500000, "OK!!", 4) == TCW_MEMORY_OK);
-    CHECK(tcw_memory_fetch(&memory, 0x500000, bytes, 1) == TCW_MEMORY_E_PERMISSION);
+    CHECK(tcw_memory_write(&memory, 0x400010, "OK!!", 4) == TCW_MEMORY_OK);
+    CHECK(tcw_memory_fetch(&memory, 0x400010, bytes, 1) == TCW_MEMORY_E_PERMISSION);
     tcw_memory_destroy(&memory);
 }
 
