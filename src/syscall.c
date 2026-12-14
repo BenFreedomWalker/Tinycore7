@@ -6,9 +6,7 @@
 #define TCW_IO_CHUNK 4096u
 
 enum {
-    LINUX_EBADF = 9,
     LINUX_EFAULT = 14,
-    LINUX_EINVAL = 22,
     LINUX_EIO = 5,
     LINUX_ENOSYS = 38
 };
@@ -20,6 +18,8 @@ static int32_t guest_read(struct tcw_memory *memory, uint32_t address,
     unsigned char buffer[TCW_IO_CHUNK];
     uint32_t done = 0;
 
+    if (count == 0)
+        return 0;
     if (!host || !host->read)
         return -LINUX_ENOSYS;
     if (count > INT32_MAX)
@@ -30,9 +30,7 @@ static int32_t guest_read(struct tcw_memory *memory, uint32_t address,
         int64_t amount;
         if (chunk > sizeof(buffer))
             chunk = sizeof(buffer);
-        if (address > UINT32_MAX - done ||
-            tcw_memory_write(memory, (uint64_t)address + done,
-                             buffer, 0) != TCW_MEMORY_OK)
+        if (address > UINT32_MAX - done)
             return done ? (int32_t)done : -LINUX_EFAULT;
 
         amount = host->read(fd, buffer, chunk, host->context);
@@ -60,6 +58,8 @@ static int32_t guest_write(const struct tcw_memory *memory, uint32_t address,
     unsigned char buffer[TCW_IO_CHUNK];
     uint32_t done = 0;
 
+    if (count == 0)
+        return 0;
     if (!host || !host->write)
         return -LINUX_ENOSYS;
     if (count > INT32_MAX)
