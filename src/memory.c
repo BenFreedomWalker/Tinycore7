@@ -117,6 +117,46 @@ int tcw_memory_unmap(struct tcw_memory *memory, uint64_t base)
     return TCW_MEMORY_E_NOT_MAPPED;
 }
 
+int tcw_memory_resize(struct tcw_memory *memory, uint64_t base, size_t size)
+{
+    size_t i;
+    unsigned char *grown;
+    uint64_t new_end;
+
+    if (!memory || !memory->address_bits || size == 0)
+        return TCW_MEMORY_E_ARGUMENT;
+    if (!guest_range_valid(memory, base, size))
+        return TCW_MEMORY_E_RANGE;
+    new_end = base + (uint64_t)size;
+
+    for (i = 0; i < memory->count; ++i) {
+        struct tcw_memory_region *region = &memory->regions[i];
+        uint64_t old_end;
+        size_t j;
+        if (region->base != base)
+            continue;
+        old_end = region->base + (uint64_t)region->size;
+        for (j = 0; j < memory->count; ++j) {
+            uint64_t other_end;
+            if (j == i) continue;
+            other_end = memory->regions[j].base +
+                        (uint64_t)memory->regions[j].size;
+            if (base < other_end && memory->regions[j].base < new_end)
+                return TCW_MEMORY_E_OVERLAP;
+        }
+        grown = (unsigned char *)realloc(region->data, size);
+        if (!grown)
+            return TCW_MEMORY_E_HOST_ALLOC;
+        if (size > region->size)
+            memset(grown + region->size, 0, size - region->size);
+        region->data = grown;
+        region->size = size;
+        (void)old_end;
+        return TCW_MEMORY_OK;
+    }
+    return TCW_MEMORY_E_NOT_MAPPED;
+}
+
 int tcw_memory_protect(struct tcw_memory *memory, uint64_t base,
                        unsigned permissions)
 {
