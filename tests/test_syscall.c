@@ -709,10 +709,26 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
 
+    {
+        uint32_t tid_value = 1;
+        assert(tcw_memory_write(&memory, 0x1B20, &tid_value,
+                                sizeof(tid_value)) == TCW_MEMORY_OK);
+        cpu.registers[TCW_EAX] = 258;
+        cpu.registers[TCW_EBX] = 0x1B20;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert(cpu.registers[TCW_EAX] == 1);
+        assert(state.clear_child_tid == 0x1B20);
+    }
     cpu.registers[TCW_EAX] = 1;
     cpu.registers[TCW_EBX] = 0x123;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(state.exited == 1 && state.exit_status == 0x23);
+    {
+        uint32_t tid_value = 1;
+        assert(tcw_memory_read(&memory, 0x1B20, &tid_value,
+                               sizeof(tid_value)) == TCW_MEMORY_OK);
+        assert(tid_value == 0 && state.clear_child_tid == 0);
+    }
 
     {
         const unsigned char guest_program[] = {
