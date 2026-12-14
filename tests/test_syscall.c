@@ -455,6 +455,38 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+
+    /* time and gettimeofday expose the host wall clock in i386 layouts. */
+    cpu.registers[TCW_EAX] = 13;
+    cpu.registers[TCW_EBX] = 0x1A00;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] > 0);
+    {
+        int32_t seconds;
+        assert(tcw_memory_read(&memory, 0x1A00, &seconds,
+                               sizeof(seconds)) == TCW_MEMORY_OK);
+        assert(seconds == (int32_t)cpu.registers[TCW_EAX]);
+    }
+    cpu.registers[TCW_EAX] = 78;
+    cpu.registers[TCW_EBX] = 0x1A10;
+    cpu.registers[TCW_ECX] = 0x1A20;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        int32_t timeval[2], timezone[2];
+        assert(tcw_memory_read(&memory, 0x1A10, timeval,
+                               sizeof(timeval)) == TCW_MEMORY_OK);
+        assert(tcw_memory_read(&memory, 0x1A20, timezone,
+                               sizeof(timezone)) == TCW_MEMORY_OK);
+        assert(timeval[0] > 0 && timeval[1] == 0);
+        assert(timezone[0] == 0 && timezone[1] == 0);
+    }
+    cpu.registers[TCW_EAX] = 78;
+    cpu.registers[TCW_EBX] = 0x9000;
+    cpu.registers[TCW_ECX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
     cpu.registers[TCW_EAX] = 999;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -38);
