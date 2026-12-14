@@ -42,6 +42,8 @@ void tcw_memory_destroy(struct tcw_memory *memory);
 int tcw_memory_map(struct tcw_memory *memory, uint64_t base, size_t size,
                    unsigned permissions);
 int tcw_memory_unmap(struct tcw_memory *memory, uint64_t base);
+/* Resizes an existing region without changing its base or permissions. */
+int tcw_memory_resize(struct tcw_memory *memory, uint64_t base, size_t size);
 int tcw_memory_protect(struct tcw_memory *memory, uint64_t base,
                        unsigned permissions);
 
