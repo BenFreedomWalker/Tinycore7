@@ -706,7 +706,8 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 78: /* gettimeofday */
         result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],
                                     cpu->registers[TCW_ECX]);
-        break;\n    case 20: /* getpid */
+        break;
+    case 20: /* getpid */
         result = 1;
         break;
     case 24: /* getuid */
