@@ -18,6 +18,13 @@ struct tcw_syscall_host {
     void *context;
 };
 
+#define TCW_SYSCALL_MAX_MMAPS 64u
+
+struct tcw_syscall_mapping {
+    uint32_t base;
+    size_t size;
+};
+
 /* Exit syscalls set this state instead of terminating the Windows process. */
 struct tcw_syscall_state {
     int exited;
@@ -26,10 +33,12 @@ struct tcw_syscall_state {
     uint32_t brk_current;
     uint32_t brk_limit;
     size_t brk_mapped;
+    struct tcw_syscall_mapping mappings[TCW_SYSCALL_MAX_MMAPS];
+    size_t mapping_count;
 };
 
 /* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
- * Implemented calls: exit(1), read(3), write(4), brk(45), exit_group(252).
+ * Implemented calls: exit(1), read(3), write(4), brk(45), munmap(91), mmap2(192), exit_group(252).
  * Unsupported calls return -ENOSYS in guest EAX. */
 /* Reserves a page-aligned guest heap interval for Linux brk(2). */
 int tcw_syscall_set_heap(struct tcw_syscall_state *state,
