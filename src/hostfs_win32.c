@@ -1,0 +1,214 @@
+#include "hostfs_win32.h"
+
+#ifdef _WIN32
+
+#include <windows.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LINUX_O_ACCMODE 3u
+#define LINUX_O_RDONLY  0u
+#define LINUX_O_WRONLY  1u
+#define LINUX_O_RDWR    2u
+#define LINUX_O_CREAT   0x40u
+#define LINUX_O_EXCL    0x80u
+#define LINUX_O_TRUNC   0x200u
+#define LINUX_O_APPEND  0x400u
+#define LINUX_EBADF 9
+#define LINUX_EMFILE 24
+#define LINUX_EACCES 13
+#define LINUX_ENOENT 2
+#define LINUX_EINVAL 22
+#define LINUX_EIO 5
+#define LINUX_ENAMETOOLONG 36
+
+static int win_error(DWORD error)
+{
+    switch (error) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND: return -LINUX_ENOENT;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION: return -LINUX_EACCES;
+    case ERROR_TOO_MANY_OPEN_FILES: return -LINUX_EMFILE;
+    case ERROR_INVALID_PARAMETER: return -LINUX_EINVAL;
+    default: return -LINUX_EIO;
+    }
+}
+
+static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
+                        char *full, size_t capacity)
+{
+    char relative[MAX_PATH];
+    char candidate[MAX_PATH];
+    DWORD n, attrs;
+    size_t i, root_len, full_len;
+
+    if (!guest || guest[0] != '/')
+        return 0;
+    guest++;
+    if (strlen(guest) >= sizeof(relative))
+        return 0;
+    for (i = 0; guest[i]; ++i) {
+        char c = guest[i];
+        if (c == ':' || c == '\\' || c < 32)
+            return 0;
+        if (c == '/' && (i == 0 || guest[i - 1] == '/'))
+            return 0;
+    }
+    if (strstr(guest, "/../") || strstr(guest, "/./") ||
+        strcmp(guest, "..") == 0 || strcmp(guest, ".") == 0 ||
+        (strlen(guest) >= 2 && guest[strlen(guest)-1] == '.' &&
+         guest[strlen(guest)-2] == '/'))
+        return 0;
+
+    for (i = 0; guest[i]; ++i)
+        relative[i] = guest[i] == '/' ? '\\' : guest[i];
+    relative[i] = '\0';
+
+    if (snprintf(candidate, sizeof(candidate), "%s\\%s",
+                 fs->root, relative) >= (int)sizeof(candidate))
+        return 0;
+    n = GetFullPathNameA(candidate, (DWORD)capacity, full, NULL);
+    if (!n || n >= capacity)
+        return 0;
+    root_len = strlen(fs->root);
+    full_len = strlen(full);
+    if (full_len < root_len ||
+        _strnicmp(full, fs->root, root_len) != 0 ||
+        (full[root_len] != '\\' && full[root_len] != '\0'))
+        return 0;
+
+    /* Reject reparse points in existing path components. This blocks
+       ordinary symlink/junction traversal; callers must keep the root
+       directory private to avoid concurrent path-replacement races. */
+    for (i = root_len + 1; i <= full_len; ++i) {
+        if (full[i] == '\\' || full[i] == '\0') {
+            char saved = full[i];
+            full[i] = '\0';
+            attrs = GetFileAttributesA(full);
+            full[i] = saved;
+            if (attrs != INVALID_FILE_ATTRIBUTES &&
+                (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+                return 0;
+            if (saved == '\0')
+                break;
+        }
+    }
+    return 1;
+}
+
+static int host_open(const char *path, uint32_t flags, uint32_t mode,
+                     void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    DWORD access, creation, attrs;
+    HANDLE handle;
+    size_t i;
+    (void)mode;
+
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    if (flags & ~(LINUX_O_ACCMODE | LINUX_O_CREAT | LINUX_O_EXCL |
+                  LINUX_O_TRUNC | LINUX_O_APPEND))
+        return -LINUX_EINVAL;
+    switch (flags & LINUX_O_ACCMODE) {
+    case LINUX_O_RDONLY: access = GENERIC_READ; break;
+    case LINUX_O_WRONLY: access = GENERIC_WRITE; break;
+    case LINUX_O_RDWR: access = GENERIC_READ | GENERIC_WRITE; break;
+    default: return -LINUX_EINVAL;
+    }
+    if (flags & LINUX_O_APPEND)
+        access |= FILE_APPEND_DATA;
+    if (flags & LINUX_O_CREAT)
+        creation = (flags & LINUX_O_EXCL) ? CREATE_NEW :
+                   ((flags & LINUX_O_TRUNC) ? CREATE_ALWAYS : OPEN_ALWAYS);
+    else
+        creation = (flags & LINUX_O_TRUNC) ? TRUNCATE_EXISTING : OPEN_EXISTING;
+
+    attrs = GetFileAttributesA(full);
+    if (attrs != INVALID_FILE_ATTRIBUTES &&
+        (attrs & FILE_ATTRIBUTE_DIRECTORY))
+        return -LINUX_EACCES;
+    handle = CreateFileA(full, access, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                         NULL, creation, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle == INVALID_HANDLE_VALUE)
+        return win_error(GetLastError());
+
+    for (i = 0; i < TCW_HOSTFS_MAX_FILES; ++i)
+        if (!fs->handles[i]) {
+            fs->handles[i] = handle;
+            return (int)i + 3;
+        }
+    CloseHandle(handle);
+    return -LINUX_EMFILE;
+}
+
+static HANDLE get_handle(struct tcw_hostfs_win32 *fs, int fd)
+{
+    if (fd < 3 || fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return INVALID_HANDLE_VALUE;
+    if (!fs->handles[fd - 3])
+        return INVALID_HANDLE_VALUE;
+    return (HANDLE)fs->handles[fd - 3];
+}
+
+static int64_t host_read(int fd, void *buffer, size_t count, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE h = get_handle(fs, fd);
+    DWORD amount, request = count > MAXDWORD ? MAXDWORD : (DWORD)count;
+    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (!ReadFile(h, buffer, request, &amount, NULL))
+        return win_error(GetLastError());
+    return amount;
+}
+
+static int64_t host_write(int fd, const void *buffer, size_t count,
+                          void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE h = get_handle(fs, fd);
+    DWORD amount, request = count > MAXDWORD ? MAXDWORD : (DWORD)count;
+    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (!WriteFile(h, buffer, request, &amount, NULL))
+        return win_error(GetLastError());
+    return amount;
+}
+
+static int host_close(int fd, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE h = get_handle(fs, fd);
+    if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    fs->handles[fd - 3] = NULL;
+    return CloseHandle(h) ? 0 : -LINUX_EIO;
+}
+
+int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root)
+{
+    DWORD n;
+    size_t length;
+    if (!fs || !root) return -1;
+    memset(fs, 0, sizeof(*fs));
+    n = GetFullPathNameA(root, MAX_PATH, fs->root, NULL);
+    if (!n || n >= MAX_PATH) return -1;
+    length = strlen(fs->root);
+    while (length > 3 && fs->root[length - 1] == '\\')
+        fs->root[--length] = '\0';
+    return 0;
+}
+
+void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
+                           struct tcw_syscall_host *host)
+{
+    if (!fs || !host) return;
+    memset(host, 0, sizeof(*host));
+    host->read = host_read;
+    host->write = host_write;
+    host->open = host_open;
+    host->close = host_close;
+    host->context = fs;
+}
+
+#endif
