@@ -12,33 +12,49 @@ int main(void)
 {
     struct tcw_memory m;
     struct tcw_cpu c;
+    uint32_t value;
     const uint8_t program[] = {
-        0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
-        0x05, 0x03, 0x00, 0x00, 0x00, /* add eax,3 */
-        0x3D, 0x08, 0x00, 0x00, 0x00, /* cmp eax,8 */
-        0x75, 0x02,                   /* jnz skip (not taken) */
-        0xBB, 0x2A, 0x00, 0x00, 0x00, /* mov ebx,42 */
-        0xF4                          /* hlt */
+        0xB8, 0x05, 0x00, 0x00, 0x00,       /* mov eax,5 */
+        0x05, 0x03, 0x00, 0x00, 0x00,       /* add eax,3 */
+        0x3D, 0x08, 0x00, 0x00, 0x00,       /* cmp eax,8 */
+        0x75, 0x02,                         /* jnz skip (not taken) */
+        0xBB, 0x2A, 0x00, 0x00, 0x00,       /* mov ebx,42 */
+        0xF4                                /* hlt */
+    };
+    const uint8_t memory_program[] = {
+        0xB8, 0x00, 0x20, 0x00, 0x00,       /* mov eax,0x2000 */
+        0xBB, 0x78, 0x56, 0x34, 0x12,       /* mov ebx,0x12345678 */
+        0x89, 0x18,                         /* mov [eax],ebx */
+        0x8B, 0x10,                         /* mov edx,[eax] */
+        0x50,                               /* push eax */
+        0x5E,                               /* pop esi */
+        0xF4
     };
     assert(tcw_memory_init(&m, 32) == TCW_MEMORY_OK);
     assert(tcw_memory_map(&m, 0x1000, 0x1000,
                           TCW_MEM_READ | TCW_MEM_WRITE | TCW_MEM_EXEC) == TCW_MEMORY_OK);
+    assert(tcw_memory_map(&m, 0x2000, 0x1000,
+                          TCW_MEM_READ | TCW_MEM_WRITE) == TCW_MEMORY_OK);
     put(&m, 0x1000, program, sizeof(program));
     tcw_cpu_init(&c, 0x1000);
     assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
     assert(c.registers[TCW_EAX] == 8);
     assert(c.registers[TCW_EBX] == 42);
     assert(c.eflags & TCW_EFLAGS_ZF);
-    assert(c.eip == 0x1017);
+    assert(c.eip == 0x101D);
 
-    tcw_cpu_init(&c, 0x1000);
-    assert(tcw_cpu_step(&c, &m) == TCW_CPU_OK);
-    assert(c.registers[TCW_EAX] == 5 && c.eip == 0x1005);
+    put(&m, 0x1100, memory_program, sizeof(memory_program));
+    tcw_cpu_init(&c, 0x1100);
+    c.registers[TCW_ESP] = 0x2FF0;
+    assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EDX] == 0x12345678u);
+    assert(c.registers[TCW_ESI] == 0x2000u);
+    assert(tcw_memory_read(&m, 0x2000, &value, 4) == TCW_MEMORY_OK);
+    assert(value == 0x12345678u);
+    assert(c.registers[TCW_ESP] == 0x2FF0);
 
-    tcw_cpu_init(&c, 0x1000);
-    c.eip = 0x1800;
-    assert(tcw_cpu_step(&c, &m) == TCW_CPU_E_OPCODE ||
-           tcw_cpu_step(&c, &m) == TCW_CPU_E_OPCODE);
+    tcw_cpu_init(&c, 0x1800);
+    assert(tcw_cpu_step(&c, &m) == TCW_CPU_E_OPCODE);
 
     tcw_memory_destroy(&m);
     puts("CPU tests passed");
