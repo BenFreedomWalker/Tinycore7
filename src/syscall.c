@@ -273,6 +273,21 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
     return 0;
 }
 
+
+static int32_t guest_getuid32(struct tcw_memory *memory,
+                              uint32_t address, uint32_t count,
+                              const struct tcw_syscall_host *host)
+{
+    uint32_t ids[4] = {0, 0, 0, 0};
+    uint32_t amount = count < 4u ? count : 4u;
+    if (address && amount &&
+        tcw_memory_write(memory, address, ids, amount * sizeof(ids[0])) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    (void)host;
+    return (int32_t)amount;
+}
+
 static int32_t guest_uname(struct tcw_memory *memory, uint32_t address)
 {
     static const char *const fields[6] = {
@@ -693,7 +708,7 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 40: /* rmdir */
         result = guest_rmdir(memory, cpu->registers[TCW_EBX], host);
         break;
-    case 13: /* time */\n        result = guest_time(memory, cpu->registers[TCW_EBX]);\n        break;\n    case 78: /* gettimeofday */\n        result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],\n                                    cpu->registers[TCW_ECX]);\n        break;\n    case 20: /* getpid */
+    case 199: /* getuid32 */\n    case 200: /* getgid32 */\n    case 201: /* geteuid32 */\n    case 202: /* getegid32 */\n        result = (int32_t)cpu->registers[TCW_EBX];\n        break;\n    case 13: /* time */\n        result = guest_time(memory, cpu->registers[TCW_EBX]);\n        break;\n    case 78: /* gettimeofday */\n        result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],\n                                    cpu->registers[TCW_ECX]);\n        break;\n    case 20: /* getpid */
         result = 1;
         break;
     case 24: /* getuid */
