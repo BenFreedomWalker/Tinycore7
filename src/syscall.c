@@ -11,7 +11,8 @@ enum {
     LINUX_EINVAL = 22,
     LINUX_EIO = 5,
     LINUX_ENOMEM = 12,
-    LINUX_ENOSYS = 38
+    LINUX_ENOSYS = 38,
+    LINUX_ERANGE = 34
 };
 
 #define TCW_GUEST_PAGE_SIZE 4096u
@@ -331,6 +332,45 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
 
 
 
+
+static int32_t guest_chdir(struct tcw_memory *memory, uint32_t address,
+                           const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->chdir)
+        return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)address + i,
+                            &path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (path[i] == '\0')
+            return host->chdir(path, host->context);
+    }
+    return -36;
+}
+
+static int32_t guest_getcwd(struct tcw_memory *memory, uint32_t address,
+                            uint32_t size,
+                            const struct tcw_syscall_host *host)
+{
+    char path[TCW_GUEST_PATH_MAX];
+    int64_t amount;
+    if (!host || !host->getcwd)
+        return -LINUX_ENOSYS;
+    if (!size)
+        return -LINUX_EINVAL;
+    amount = host->getcwd(path, sizeof(path), host->context);
+    if (amount < 0)
+        return amount < INT32_MIN ? -LINUX_EIO : (int32_t)amount;
+    if ((uint64_t)amount > size)
+        return -LINUX_ERANGE;
+    if (tcw_memory_write(memory, address, path, (size_t)amount) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return (int32_t)amount;
+}
+
 static int32_t guest_getdents64(struct tcw_memory *memory, int fd,
                                 uint32_t address, uint32_t count,
                                 const struct tcw_syscall_host *host)
@@ -476,6 +516,13 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 12: /* chdir */
+        result = guest_chdir(memory, cpu->registers[TCW_EBX], host);
+        break;
+    case 183: /* getcwd */
+        result = guest_getcwd(memory, cpu->registers[TCW_EBX],
+                              cpu->registers[TCW_ECX], host);
         break;
     case 220: /* getdents64 */
         result = guest_getdents64(memory, (int)cpu->registers[TCW_EBX],
