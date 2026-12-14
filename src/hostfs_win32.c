@@ -225,6 +225,48 @@ static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
 }
 
 
+
+static void store_u32(unsigned char *buffer, size_t offset, uint32_t value)
+{
+    memcpy(buffer + offset, &value, sizeof(value));
+}
+
+static void store_u64(unsigned char *buffer, size_t offset, uint64_t value)
+{
+    memcpy(buffer + offset, &value, sizeof(value));
+}
+
+static int host_stat64(const char *path, void *buffer, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    unsigned char *out = (unsigned char *)buffer;
+    uint64_t size;
+    uint32_t mode;
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    if (!GetFileAttributesExA(full, GetFileExInfoStandard, &data))
+        return win_error(GetLastError());
+    memset(out, 0, 96);
+    size = ((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+    mode = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ?
+           0040000u : 0100000u;
+    mode |= 0444u;
+    if (!(data.dwFileAttributes & FILE_ATTRIBUTE_READONLY))
+        mode |= 0222u;
+    store_u32(out, 16, mode);
+    store_u32(out, 20, 1u);
+    store_u32(out, 24, 0u);
+    store_u32(out, 28, 0u);
+    store_u64(out, 44, size);
+    store_u32(out, 52, 4096u);
+    store_u64(out, 56, (size + 511u) / 512u);
+    /* Timestamps and inode identity are unavailable in this minimal backend. */
+    store_u64(out, 88, 0u);
+    return 0;
+}
+
 static int host_access(const char *path, uint32_t mode, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -287,6 +329,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->close = host_close;
     host->seek = host_seek;
     host->access = host_access;
+    host->stat64 = host_stat64;
     host->context = fs;
 }
 
