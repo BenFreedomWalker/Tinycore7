@@ -24,6 +24,9 @@ struct tcw_syscall_host {
     int64_t (*getdents64)(int fd, void *buffer, size_t count, void *context);
     int (*chdir)(const char *path, void *context);
     int64_t (*getcwd)(char *buffer, size_t size, void *context);
+    int (*unlink)(const char *path, void *context);
+    int (*mkdir)(const char *path, uint32_t mode, void *context);
+    int (*rmdir)(const char *path, void *context);
     void *context;
 };
 
@@ -48,7 +51,7 @@ struct tcw_syscall_state {
 };
 
 /* Dispatches the Linux i386 syscall in EAX; arguments are EBX, ECX, EDX.
- * Implemented calls: exit(1), read(3), write(4), open(5), close(6), chdir(12), lseek(19), access(33), getcwd(183), stat64(195), fstat64(197), getdents64(220), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
+ * Implemented calls: exit(1), unlink(10), mkdir(39), rmdir(40), read(3), write(4), open(5), close(6), chdir(12), lseek(19), access(33), getcwd(183), stat64(195), fstat64(197), getdents64(220), brk(45), getpid(20), getuid(24), getgid(47), geteuid(49), getegid(50), getppid(64), munmap(91), mprotect(125), uname(122), mmap2(192), exit_group(252).
  * Unsupported calls return -ENOSYS in guest EAX. */
 /* Reserves a page-aligned guest heap interval for Linux brk(2). */
 int tcw_syscall_set_heap(struct tcw_syscall_state *state,
