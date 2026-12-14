@@ -50,7 +50,7 @@ int main(void)
 
     assert(tcw_memory_init(&memory, 32) == TCW_MEMORY_OK);
     assert(tcw_memory_map(&memory, 0x1000, 0x1000,
-                          TCW_MEM_READ | TCW_MEM_WRITE) == TCW_MEMORY_OK);
+                          TCW_MEM_READ | TCW_MEM_WRITE | TCW_MEM_EXEC) == TCW_MEMORY_OK);
     assert(tcw_memory_write(&memory, 0x1100, message, 5) == TCW_MEMORY_OK);
 
     tcw_cpu_init(&cpu, 0);
@@ -87,6 +87,28 @@ int main(void)
     cpu.registers[TCW_EBX] = 0x123;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(state.exited == 1 && state.exit_status == 0x23);
+
+    {
+        const unsigned char guest_program[] = {
+            0xB8, 0x04, 0x00, 0x00, 0x00, /* mov eax,4 (write) */
+            0xBB, 0x01, 0x00, 0x00, 0x00, /* mov ebx,1 (stdout) */
+            0xB9, 0x00, 0x13, 0x00, 0x00, /* mov ecx,0x1300 */
+            0xBA, 0x05, 0x00, 0x00, 0x00, /* mov edx,5 */
+            0xCD, 0x80,                   /* int 0x80 */
+            0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 (exit) */
+            0xBB, 0x07, 0x00, 0x00, 0x00, /* mov ebx,7 */
+            0xCD, 0x80                    /* int 0x80 */
+        };
+        assert(tcw_memory_write(&memory, 0x1000, guest_program,
+                                sizeof(guest_program)) == TCW_MEMORY_OK);
+        assert(tcw_memory_write(&memory, 0x1300, message, 5) == TCW_MEMORY_OK);
+        memset(&state, 0, sizeof(state));
+        io.output_size = 0;
+        tcw_cpu_init(&cpu, 0x1000);
+        assert(tcw_guest_run(&cpu, &memory, &host, &state, 32) == TCW_GUEST_EXITED);
+        assert(state.exited == 1 && state.exit_status == 7);
+        assert(io.output_size == 5 && memcmp(io.output, "hello", 5) == 0);
+    }
 
     tcw_memory_destroy(&memory);
     puts("Syscall tests passed");
