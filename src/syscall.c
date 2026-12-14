@@ -274,6 +274,36 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
 }
 
 
+static int32_t guest_getrlimit(struct tcw_memory *memory,
+                               uint32_t resource, uint32_t address)
+{
+    /* Fixed limits for the single-process guest environment (i386 ABI). */
+    uint32_t limits[2] = { 0x7fffffffu, 0x7fffffffu };
+    switch (resource) {
+    case 2: /* RLIMIT_DATA */
+        limits[0] = limits[1] = 64u * 1024u * 1024u;
+        break;
+    case 3: /* RLIMIT_STACK */
+        limits[0] = limits[1] = 8u * 1024u * 1024u;
+        break;
+    case 4: /* RLIMIT_CORE */
+        limits[0] = limits[1] = 0;
+        break;
+    case 7: /* RLIMIT_NOFILE: descriptors 0..66 */
+        limits[0] = limits[1] = 67;
+        break;
+    case 9: /* RLIMIT_AS */
+        limits[0] = limits[1] = 256u * 1024u * 1024u;
+        break;
+    default:
+        break;
+    }
+    if (tcw_memory_write(memory, address, limits, sizeof(limits)) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return 0;
+}
+
 static int32_t guest_uname(struct tcw_memory *memory, uint32_t address)
 {
     static const char *const fields[6] = {
@@ -774,6 +804,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 64: /* getppid */
         result = 0;
+        break;
+    case 76:  /* getrlimit */
+    case 191: /* ugetrlimit */
+        result = guest_getrlimit(memory, cpu->registers[TCW_EBX],
+                                 cpu->registers[TCW_ECX]);
         break;
     case 122: /* uname */
         result = guest_uname(memory, cpu->registers[TCW_EBX]);
