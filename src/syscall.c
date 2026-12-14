@@ -356,6 +356,24 @@ static int32_t guest_stat64(struct tcw_memory *memory, uint32_t path_address,
     return -36;
 }
 
+
+static int32_t guest_fstat64(struct tcw_memory *memory, int fd,
+                             uint32_t buffer_address,
+                             const struct tcw_syscall_host *host)
+{
+    unsigned char stat_buffer[96];
+    int rc;
+    if (!host || !host->fstat64)
+        return -LINUX_ENOSYS;
+    rc = host->fstat64(fd, stat_buffer, host->context);
+    if (rc != 0)
+        return rc;
+    if (tcw_memory_write(memory, buffer_address, stat_buffer,
+                         sizeof(stat_buffer)) != TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return 0;
+}
+
 static int32_t guest_access(struct tcw_memory *memory, uint32_t address,
                             uint32_t mode,
                             const struct tcw_syscall_host *host)
@@ -431,6 +449,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 197: /* fstat64 */
+        result = guest_fstat64(memory, (int)cpu->registers[TCW_EBX],
+                               cpu->registers[TCW_ECX], host);
         break;
     case 195: /* stat64 */
         result = guest_stat64(memory, cpu->registers[TCW_EBX],
