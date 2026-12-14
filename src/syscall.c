@@ -1,7 +1,8 @@
 #include "syscall.h"
 
 #include <limits.h>
-#include <stdint.h>\n#include <string.h>
+#include <stdint.h>
+#include <string.h>
 
 #define TCW_IO_CHUNK 4096u
 
