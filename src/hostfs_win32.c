@@ -39,6 +39,10 @@ static int win_error(DWORD error)
     case ERROR_SHARING_VIOLATION: return -LINUX_EACCES;
     case ERROR_TOO_MANY_OPEN_FILES: return -LINUX_EMFILE;
     case ERROR_INVALID_PARAMETER: return -LINUX_EINVAL;
+    case ERROR_ALREADY_EXISTS:
+    case ERROR_FILE_EXISTS: return -17; /* EEXIST */
+    case ERROR_DIR_NOT_EMPTY: return -39; /* ENOTEMPTY */
+    case ERROR_DIRECTORY: return -LINUX_ENOTDIR;
     default: return -LINUX_EIO;
     }
 }
@@ -454,6 +458,45 @@ static int host_stat64(const char *path, void *buffer, void *context)
 }
 
 
+static int host_unlink(const char *path, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    DWORD attrs;
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    attrs = GetFileAttributesA(full);
+    if (attrs == INVALID_FILE_ATTRIBUTES) return win_error(GetLastError());
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY) return -LINUX_EACCES;
+    if (!DeleteFileA(full)) return win_error(GetLastError());
+    return 0;
+}
+
+static int host_mkdir(const char *path, uint32_t mode, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    (void)mode;
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    if (!CreateDirectoryA(full, NULL)) return win_error(GetLastError());
+    return 0;
+}
+
+static int host_rmdir(const char *path, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    char full[MAX_PATH];
+    DWORD attrs;
+    if (!path_is_safe(fs, path, full, sizeof(full)))
+        return -LINUX_EACCES;
+    attrs = GetFileAttributesA(full);
+    if (attrs == INVALID_FILE_ATTRIBUTES) return win_error(GetLastError());
+    if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) return -LINUX_ENOTDIR;
+    if (!RemoveDirectoryA(full)) return win_error(GetLastError());
+    return 0;
+}
+
 static int host_chdir(const char *path, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -551,6 +594,9 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->getdents64 = host_getdents64;
     host->chdir = host_chdir;
     host->getcwd = host_getcwd;
+    host->unlink = host_unlink;
+    host->mkdir = host_mkdir;
+    host->rmdir = host_rmdir;
     host->context = fs;
 }
 
