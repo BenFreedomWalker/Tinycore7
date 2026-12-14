@@ -867,6 +867,18 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 64: /* getppid */
         result = 0;
         break;
+    case 57: { /* setpgid */
+        uint32_t pid = cpu->registers[TCW_EBX];
+        uint32_t pgid = cpu->registers[TCW_ECX];
+        if (pid == 0) pid = 1;
+        if (pgid == 0) pgid = pid;
+        result = pid != 1 ? -LINUX_ESRCH :
+                 pgid != 1 ? -LINUX_ESRCH : 0;
+        break;
+    }
+    case 66: /* setsid: PID 1 is already a process-group leader. */
+        result = -1;
+        break;
     case 65: /* getpgrp */
         result = 1;
         break;
