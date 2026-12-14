@@ -333,6 +333,30 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
 
 
 
+static int32_t guest_rename(struct tcw_memory *memory,
+                            uint32_t old_address, uint32_t new_address,
+                            const struct tcw_syscall_host *host)
+{
+    char old_path[TCW_GUEST_PATH_MAX], new_path[TCW_GUEST_PATH_MAX];
+    size_t i;
+    if (!host || !host->rename) return -LINUX_ENOSYS;
+    for (i = 0; i < sizeof(old_path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)old_address + i,
+                            &old_path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (!old_path[i]) break;
+    }
+    if (i == sizeof(old_path)) return -36;
+    for (i = 0; i < sizeof(new_path); ++i) {
+        if (tcw_memory_read(memory, (uint64_t)new_address + i,
+                            &new_path[i], 1) != TCW_MEMORY_OK)
+            return -LINUX_EFAULT;
+        if (!new_path[i])
+            return host->rename(old_path, new_path, host->context);
+    }
+    return -36;
+}
+
 static int32_t guest_unlink(struct tcw_memory *memory, uint32_t address,
                             const struct tcw_syscall_host *host)
 {
@@ -594,6 +618,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         result = guest_lseek((int)cpu->registers[TCW_EBX],
                              (int32_t)cpu->registers[TCW_ECX],
                              cpu->registers[TCW_EDX], host);
+        break;
+    case 38: /* rename */
+        result = guest_rename(memory, cpu->registers[TCW_EBX],
+                              cpu->registers[TCW_ECX], host);
         break;
     case 39: /* mkdir */
         result = guest_mkdir(memory, cpu->registers[TCW_EBX],
