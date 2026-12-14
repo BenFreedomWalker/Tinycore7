@@ -330,6 +330,33 @@ static int32_t guest_open(struct tcw_memory *memory, uint32_t address,
 
 
 
+
+static int32_t guest_getdents64(struct tcw_memory *memory, int fd,
+                                uint32_t address, uint32_t count,
+                                const struct tcw_syscall_host *host)
+{
+    unsigned char buffer[TCW_IO_CHUNK];
+    size_t request;
+    int64_t amount;
+
+    if (!host || !host->getdents64)
+        return -LINUX_ENOSYS;
+    if (count == 0)
+        return 0;
+    request = count < sizeof(buffer) ? count : sizeof(buffer);
+    amount = host->getdents64(fd, buffer, request, host->context);
+    if (amount < 0)
+        return amount < INT32_MIN ? -LINUX_EIO : (int32_t)amount;
+    if ((uint64_t)amount > request)
+        return -LINUX_EIO;
+    if (amount == 0)
+        return 0;
+    if (tcw_memory_write(memory, address, buffer, (size_t)amount) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return (int32_t)amount;
+}
+
 static int32_t guest_stat64(struct tcw_memory *memory, uint32_t path_address,
                             uint32_t buffer_address,
                             const struct tcw_syscall_host *host)
@@ -449,6 +476,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
         break;
     case 6: /* close */
         result = guest_close((int)cpu->registers[TCW_EBX], host);
+        break;
+    case 220: /* getdents64 */
+        result = guest_getdents64(memory, (int)cpu->registers[TCW_EBX],
+                                  cpu->registers[TCW_ECX],
+                                  cpu->registers[TCW_EDX], host);
         break;
     case 197: /* fstat64 */
         result = guest_fstat64(memory, (int)cpu->registers[TCW_EBX],
