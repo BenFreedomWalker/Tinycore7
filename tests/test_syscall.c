@@ -645,6 +645,32 @@ int main(void)
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
 
+    /* Extended UID/GID queries write zero IDs to each supplied pointer. */
+    {
+        uint32_t ids[3] = { 7, 7, 7 };
+        assert(tcw_memory_write(&memory, 0x1B00, ids, sizeof(ids)) == TCW_MEMORY_OK);
+        cpu.registers[TCW_EAX] = 209;
+        cpu.registers[TCW_EBX] = 0x1B00;
+        cpu.registers[TCW_ECX] = 0x1B04;
+        cpu.registers[TCW_EDX] = 0x1B08;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert(cpu.registers[TCW_EAX] == 0);
+        assert(tcw_memory_read(&memory, 0x1B00, ids, sizeof(ids)) == TCW_MEMORY_OK);
+        assert(ids[0] == 0 && ids[1] == 0 && ids[2] == 0);
+        cpu.registers[TCW_EAX] = 211;
+        cpu.registers[TCW_EBX] = 0;
+        cpu.registers[TCW_ECX] = 0x1B04;
+        cpu.registers[TCW_EDX] = 0x1B08;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert(cpu.registers[TCW_EAX] == 0);
+        cpu.registers[TCW_EAX] = 209;
+        cpu.registers[TCW_EBX] = 0x9000;
+        cpu.registers[TCW_ECX] = 0;
+        cpu.registers[TCW_EDX] = 0;
+        assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+        assert((int32_t)cpu.registers[TCW_EAX] == -14);
+    }
+
     /* 32-bit identity syscalls return the effective host-independent IDs. */
     cpu.registers[TCW_EAX] = 199;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
