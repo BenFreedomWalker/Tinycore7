@@ -35,7 +35,7 @@ struct tcw_cpu {
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
 /* Executes one instruction. Unsupported opcodes and memory faults are errors. */
-int tcw_cpu_step(struct tcw_cpu *cpu, const struct tcw_memory *memory);
+int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory);
 
 /* Runs at most max_steps instructions; returns HALTED, STEP_LIMIT, or an error. */
 int tcw_cpu_run(struct tcw_cpu *cpu, const struct tcw_memory *memory,
