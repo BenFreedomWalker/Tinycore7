@@ -1,0 +1,20 @@
+#ifndef TCW_HOSTFS_WIN32_H
+#define TCW_HOSTFS_WIN32_H
+
+#include "syscall.h"
+
+#ifdef _WIN32
+#define TCW_HOSTFS_MAX_FILES 64u
+
+struct tcw_hostfs_win32 {
+    char root[MAX_PATH];
+    void *handles[TCW_HOSTFS_MAX_FILES];
+};
+
+/* root is the host directory exposed as guest /. */
+int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root);
+void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
+                           struct tcw_syscall_host *host);
+#endif
+
+#endif
