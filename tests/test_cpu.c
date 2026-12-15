@@ -631,6 +631,36 @@ int main(void)
     }
 
     {
+        const uint8_t loop_program[] = {
+            0xB9, 0x03, 0x00, 0x00, 0x00, /* mov ecx,3 */
+            0x31, 0xC0,                   /* xor eax,eax */
+            0x40,                         /* inc eax */
+            0xE2, 0xFD,                   /* loop back to inc */
+            0xF4
+        };
+        put(&m, 0x1FE0, loop_program, sizeof(loop_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 3u);
+        assert(c.registers[TCW_ECX] == 0u);
+    }
+
+    {
+        const uint8_t jecxz_program[] = {
+            0x31, 0xC9,                   /* xor ecx,ecx */
+            0xE3, 0x02,                   /* jecxz over mov */
+            0xB8, 0x01, 0x00, 0x00, 0x00,
+            0xBB, 0x2A, 0x00, 0x00, 0x00,
+            0xF4
+        };
+        put(&m, 0x1FE0, jecxz_program, sizeof(jecxz_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0u);
+        assert(c.registers[TCW_EBX] == 42u);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
