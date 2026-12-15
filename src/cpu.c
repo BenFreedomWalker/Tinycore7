@@ -512,6 +512,36 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rc != TCW_CPU_OK) return rc;
         if (rmop.is_register) return TCW_CPU_E_OPCODE;
         cpu->registers[reg] = rmop.address;
+    } else if (op == 0x86 || op == 0x87) {
+        struct operand regop;
+        uint32_t old_value;
+        uint8_t old_byte;
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        regop.is_register = 1;
+        regop.reg = (modrm >> 3) & 7u;
+        regop.address = 0;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        if (op == 0x86) {
+            rc = read_byte_operand(cpu, memory, &rmop, &old_byte);
+            if (rc != TCW_CPU_OK) return rc;
+            {
+                uint8_t reg_byte;
+                rc = read_byte_operand(cpu, memory, &regop, &reg_byte);
+                if (rc != TCW_CPU_OK) return rc;
+                rc = write_byte_operand(cpu, writable, &rmop, reg_byte);
+                if (rc != TCW_CPU_OK) return rc;
+            }
+            rc = write_byte_operand(cpu, writable, &regop, old_byte);
+        } else {
+            rc = read_operand(cpu, memory, &rmop, &old_value);
+            if (rc != TCW_CPU_OK) return rc;
+            rc = write_operand(cpu, writable, &rmop, cpu->registers[regop.reg]);
+            if (rc != TCW_CPU_OK) return rc;
+            cpu->registers[regop.reg] = old_value;
+        }
+        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0x88 || op == 0x8A) {
         uint8_t byte_value;
         struct operand regop;
