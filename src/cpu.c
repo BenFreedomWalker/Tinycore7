@@ -558,6 +558,21 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             cpu->registers[TCW_EAX] = (uint32_t)(int32_t)quotient;
             cpu->registers[TCW_EDX] = (uint32_t)(int32_t)remainder;
         } else return TCW_CPU_E_OPCODE;
+    } else if (op == 0xA1 || op == 0xA3) {
+        rc = fetch32(memory, &ip, &imm);
+        if (rc != TCW_CPU_OK) return rc;
+        rmop.is_register = 0;
+        rmop.address = imm;
+        rmop.reg = 0;
+        if (op == 0xA1) {
+            rc = read_operand(cpu, memory, &rmop, &a);
+            if (rc != TCW_CPU_OK) return rc;
+            cpu->registers[TCW_EAX] = a;
+        } else {
+            rc = write_operand(cpu, writable, &rmop,
+                               cpu->registers[TCW_EAX]);
+            if (rc != TCW_CPU_OK) return rc;
+        }
     } else if (op == 0xC7) {
         rc = fetch8(memory, &ip, &modrm);
         if (rc != TCW_CPU_OK) return rc;
