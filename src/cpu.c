@@ -550,6 +550,17 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rc != TCW_CPU_OK) return rc;
         if (condition_true(cpu, op - 0x70))
             ip += (int32_t)(int8_t)rel;
+    } else if (op >= 0xE0 && op <= 0xE3) {
+        rc = fetch8(memory, &ip, &rel);
+        if (rc != TCW_CPU_OK) return rc;
+        if (op != 0xE3) --cpu->registers[TCW_ECX];
+        if ((op == 0xE3 && cpu->registers[TCW_ECX] == 0) ||
+            (op == 0xE2 && cpu->registers[TCW_ECX] != 0) ||
+            (op == 0xE1 && cpu->registers[TCW_ECX] != 0 &&
+             (cpu->eflags & TCW_EFLAGS_ZF)) ||
+            (op == 0xE0 && cpu->registers[TCW_ECX] != 0 &&
+             !(cpu->eflags & TCW_EFLAGS_ZF)))
+            ip += (int32_t)(int8_t)rel;
     } else if (op == 0xEB) {
         rc = fetch8(memory, &ip, &rel);
         if (rc != TCW_CPU_OK) return rc;
