@@ -280,6 +280,25 @@ int main(void)
         assert(c.registers[TCW_EDI] == 0x80u);
     }
 
+    {
+        const uint8_t setcc_program[] = {
+            0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
+            0x83, 0xF8, 0x05,             /* cmp eax,5 */
+            0x0F, 0x94, 0xC3,             /* sete bl */
+            0x0F, 0x95, 0xC4,             /* setne ah */
+            0x0F, 0x9F, 0x05, 0x00, 0x20, 0x00, 0x00, /* setg byte [0x2000] */
+            0xF4
+        };
+        uint8_t byte_value = 0;
+        put(&m, 0x1FC0, setcc_program, sizeof(setcc_program));
+        tcw_cpu_init(&c, 0x1FC0);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert((c.registers[TCW_EBX] & 0xFFu) == 1u);
+        assert((c.registers[TCW_EAX] >> 8 & 0xFFu) == 0u);
+        assert(tcw_memory_read(&m, 0x2000, &byte_value, 1) == TCW_MEMORY_OK);
+        assert(byte_value == 0u);
+    }
+
     put(&m, 0x1E00, lea_program, sizeof(lea_program));
     tcw_cpu_init(&c, 0x1E00);
     assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
