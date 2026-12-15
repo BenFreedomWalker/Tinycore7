@@ -281,6 +281,27 @@ int main(void)
     }
 
     {
+        const uint8_t mov_byte_register_memory[] = {
+            0xB8, 0x11, 0x22, 0x33, 0x44, /* mov eax,0x44332211 */
+            0x88, 0xE3,                   /* mov bl,ah */
+            0x8A, 0x2D, 0x00, 0x20, 0x00, 0x00, /* mov ch,[0x2000] */
+            0x88, 0x2D, 0x01, 0x20, 0x00, 0x00, /* mov [0x2001],ch */
+            0xF4
+        };
+        uint8_t bytes[2] = {0x9A, 0};
+        assert(tcw_memory_write(&m, 0x2000, bytes, sizeof(bytes)) == TCW_MEMORY_OK);
+        put(&m, 0x1FA8, mov_byte_register_memory,
+            sizeof(mov_byte_register_memory));
+        tcw_cpu_init(&c, 0x1FA8);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0x44332211u);
+        assert((c.registers[TCW_EBX] & 0xFFu) == 0x22u);
+        assert((c.registers[TCW_ECX] >> 8 & 0xFFu) == 0x9Au);
+        assert(tcw_memory_read(&m, 0x2001, &bytes[1], 1) == TCW_MEMORY_OK);
+        assert(bytes[1] == 0x9Au);
+    }
+
+    {
         const uint8_t mov_byte_immediate[] = {
             0xB8, 0x11, 0x22, 0x33, 0x44, /* mov eax,0x44332211 */
             0xC6, 0xC4, 0xAA,             /* mov ah,0xaa */
