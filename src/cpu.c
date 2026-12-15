@@ -449,6 +449,38 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (product != (int64_t)(int32_t)result)
             cpu->eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_OF;
         cpu->registers[reg] = result;
+    } else if (op == 0xF7) {
+        uint64_t unsigned_product;
+        int64_t signed_product;
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        reg = (modrm >> 3) & 7u;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = read_operand(cpu, memory, &rmop, &a);
+        if (rc != TCW_CPU_OK) return rc;
+        if (reg == 0) {
+            rc = fetch32(memory, &ip, &imm);
+            if (rc != TCW_CPU_OK) return rc;
+            result = a & imm;
+            cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            set_sz(cpu, result);
+        } else if (reg == 4) {
+            unsigned_product = (uint64_t)cpu->registers[TCW_EAX] * a;
+            cpu->registers[TCW_EAX] = (uint32_t)unsigned_product;
+            cpu->registers[TCW_EDX] = (uint32_t)(unsigned_product >> 32);
+            cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            if (cpu->registers[TCW_EDX])
+                cpu->eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_OF;
+        } else if (reg == 5) {
+            signed_product = (int64_t)(int32_t)cpu->registers[TCW_EAX] *
+                             (int64_t)(int32_t)a;
+            cpu->registers[TCW_EAX] = (uint32_t)signed_product;
+            cpu->registers[TCW_EDX] = (uint32_t)((uint64_t)signed_product >> 32);
+            cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
+            if (signed_product != (int64_t)(int32_t)cpu->registers[TCW_EAX])
+                cpu->eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_OF;
+        } else return TCW_CPU_E_OPCODE;
     } else if (op == 0xC7) {
         rc = fetch8(memory, &ip, &modrm);
         if (rc != TCW_CPU_OK) return rc;
