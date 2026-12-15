@@ -362,6 +362,37 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     } else if (op >= 0x58 && op <= 0x5F) {
         rc = pop32(cpu, memory, &cpu->registers[op - 0x58]);
         if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0x60) {
+        uint32_t original_esp = cpu->registers[TCW_ESP];
+        static const unsigned order[8] = {
+            TCW_EAX, TCW_ECX, TCW_EDX, TCW_EBX,
+            TCW_ESP, TCW_EBP, TCW_ESI, TCW_EDI
+        };
+        unsigned n;
+        for (n = 0; n < 8; ++n) {
+            uint32_t value = order[n] == TCW_ESP
+                           ? original_esp : cpu->registers[order[n]];
+            rc = push32(cpu, writable, value);
+            if (rc != TCW_CPU_OK) return rc;
+        }
+    } else if (op == 0x61) {
+        static const unsigned order[8] = {
+            TCW_EDI, TCW_ESI, TCW_EBP, TCW_ESP,
+            TCW_EBX, TCW_EDX, TCW_ECX, TCW_EAX
+        };
+        unsigned n;
+        for (n = 0; n < 8; ++n) {
+            uint32_t value;
+            rc = pop32(cpu, memory, &value);
+            if (rc != TCW_CPU_OK) return rc;
+            if (order[n] != TCW_ESP) cpu->registers[order[n]] = value;
+        }
+    } else if (op == 0x98) {
+        cpu->registers[TCW_EAX] =
+            (uint32_t)(int32_t)(int16_t)(cpu->registers[TCW_EAX] & 0xFFFFu);
+    } else if (op == 0x99) {
+        cpu->registers[TCW_EDX] =
+            (cpu->registers[TCW_EAX] & 0x80000000u) ? 0xFFFFFFFFu : 0u;
     } else if (op == 0x9C) {
         rc = push32(cpu, writable, cpu->eflags | 0x2u);
         if (rc != TCW_CPU_OK) return rc;
