@@ -302,6 +302,9 @@ static int64_t host_read(int fd, void *buffer, size_t count, void *context)
     else
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (fd >= 3 &&
+        (fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_WRONLY)
+        return -LINUX_EBADF;
     if (count == 0) return 0;
     if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
         GetFileType(h) == FILE_TYPE_PIPE) {
@@ -344,6 +347,9 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
     else
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (fd >= 3 &&
+        (fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_RDONLY)
+        return -LINUX_EBADF;
     if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
         GetFileType(h) == FILE_TYPE_PIPE &&
         fs->pipe_read_end[fd - 3])
