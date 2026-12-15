@@ -51,7 +51,6 @@ int main(void)
     CHECK(host.mkdir("/existing-dir", 0700, host.context) == -17);
     CHECK(host.unlink("/existing-dir", host.context) == -21);
     CHECK(host.rmdir("/exclusive", host.context) == -20);
-    CHECK(host.open("/existing-dir", O_DIRECTORY, 0, host.context) >= 3);
     fd = host.open("/existing-dir", O_DIRECTORY, 0, host.context);
     CHECK(fd >= 3);
     CHECK(host.close(fd, host.context) == 0);
