@@ -211,6 +211,24 @@ static uint32_t sub32(struct tcw_cpu *c, uint32_t a, uint32_t b)
     return r;
 }
 
+static void compare8(struct tcw_cpu *c, uint8_t a, uint8_t b)
+{
+    uint8_t result = (uint8_t)(a - b);
+    c->eflags &= ~FLAG_ARITH;
+    if (a < b) c->eflags |= TCW_EFLAGS_CF;
+    if ((((a ^ b) & (a ^ result)) & 0x80u) != 0)
+        c->eflags |= TCW_EFLAGS_OF;
+    c->eflags &= ~(TCW_EFLAGS_ZF | TCW_EFLAGS_SF | TCW_EFLAGS_PF);
+    if (!result) c->eflags |= TCW_EFLAGS_ZF;
+    if (result & 0x80u) c->eflags |= TCW_EFLAGS_SF;
+    {
+        uint8_t parity = result;
+        parity ^= (uint8_t)(parity >> 4);
+        parity &= 0x0Fu;
+        if ((0x9669u >> parity) & 1u) c->eflags |= TCW_EFLAGS_PF;
+    }
+}
+
 static int push32(struct tcw_cpu *c, struct tcw_memory *m, uint32_t v)
 {
     uint32_t sp = c->registers[TCW_ESP] - 4u;
@@ -305,7 +323,8 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
                     if (width == 1) lhs &= 0xFFu;
                 }
                 if (width == 1) { lhs &= 0xFFu; rhs &= 0xFFu; }
-                (void)sub32(cpu, lhs, rhs);
+                if (width == 1) compare8(cpu, (uint8_t)lhs, (uint8_t)rhs);
+                else (void)sub32(cpu, lhs, rhs);
                 cpu->registers[TCW_EDI] += (uint32_t)delta;
             }
             if (repeat_prefix) {
