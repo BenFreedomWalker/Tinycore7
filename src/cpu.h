@@ -41,7 +41,7 @@ void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
  * LEAVE, RET-immediate, direct/indirect calls and jumps, arithmetic,
  * logical operations,
  * immediate groups 69/6B/81/83, F7 TEST/MUL/IMUL/DIV/IDIV, signed IMUL,
- * 32-bit shifts, and all short/near Jcc conditions. int 0x80 advances EIP
+ * 32-bit shifts, and all short/near Jcc conditions, and SETcc. int 0x80 advances EIP
  * and returns SYSCALL. */
 int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory);
 
