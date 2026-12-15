@@ -290,6 +290,8 @@ int main(void)
             0xF4
         };
         uint8_t byte_value = 0;
+        byte_value = 0xFFu;
+        assert(tcw_memory_write(&m, 0x2000, &byte_value, 1) == TCW_MEMORY_OK);
         put(&m, 0x1FC0, setcc_program, sizeof(setcc_program));
         tcw_cpu_init(&c, 0x1FC0);
         assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
