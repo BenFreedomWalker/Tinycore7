@@ -36,7 +36,8 @@ struct tcw_cpu {
 /* Initializes a 32-bit guest CPU. EFLAGS bit 1 is always set. */
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
-/* int 0x80 advances EIP and returns TCW_CPU_SYSCALL for host dispatch. */
+/* Supports the implemented 32-bit integer subset, including all short and near
+ * Jcc conditions. int 0x80 advances EIP and returns TCW_CPU_SYSCALL. */
 int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory);
 
 /* Runs at most max_steps instructions; returns HALTED, STEP_LIMIT, or an error. */
