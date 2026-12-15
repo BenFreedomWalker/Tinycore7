@@ -38,7 +38,7 @@ struct tcw_cpu {
 /* Initializes a 32-bit guest CPU. EFLAGS bit 1 is always set. */
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
-/* Supports a 32-bit integer subset: register/memory MOV (byte and dword), XCHG, byte-immediate MOV, moffs MOV, MOVZX/MOVSX, PUSH/POP, PUSHA/POPA, PUSHFD/POPFD, XCHG, CWDE/CDQ, LEA, stack,
+/* Supports a 32-bit integer subset: register/memory MOV (byte and dword), XCHG, byte-immediate MOV, moffs MOV, MOVZX/MOVSX, PUSH/POP, PUSHA/POPA, PUSHFD/POPFD, XCHG, BSWAP, multi-byte NOP, CWDE/CDQ, LEA, stack,
  * LEAVE, RET-immediate, direct/indirect calls and jumps, repeated MOVS/STOS/LODS/CMPS/SCAS, DF and carry-flag control, arithmetic,
  * logical operations,
  * immediate groups 69/6B/81/83, F7 TEST/MUL/IMUL/DIV/IDIV, signed IMUL,
