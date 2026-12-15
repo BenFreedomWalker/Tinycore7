@@ -459,7 +459,20 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         uint8_t second;
         rc = fetch8(memory, &ip, &second);
         if (rc != TCW_CPU_OK) return rc;
-        if (second >= 0x90 && second <= 0x9F) {
+        if (second >= 0xC8 && second <= 0xCF) {
+            uint32_t value = cpu->registers[second - 0xC8];
+            cpu->registers[second - 0xC8] =
+                ((value & 0x000000FFu) << 24) |
+                ((value & 0x0000FF00u) << 8) |
+                ((value & 0x00FF0000u) >> 8) |
+                ((value & 0xFF000000u) >> 24);
+        } else if (second == 0x1F) {
+            rc = fetch8(memory, &ip, &modrm);
+            if (rc != TCW_CPU_OK) return rc;
+            if (((modrm >> 3) & 7u) != 0) return TCW_CPU_E_OPCODE;
+            rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+            if (rc != TCW_CPU_OK) return rc;
+        } else if (second >= 0x90 && second <= 0x9F) {
             uint8_t byte_value;
             rc = fetch8(memory, &ip, &modrm);
             if (rc != TCW_CPU_OK) return rc;
