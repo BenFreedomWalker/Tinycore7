@@ -30,7 +30,7 @@ static void make_guest_elf(unsigned char *elf, size_t size)
     const unsigned char code[] = {
         0xB8, 0x04, 0x00, 0x00, 0x00,
         0xBB, 0x01, 0x00, 0x00, 0x00,
-        0xB9, 0x00, 0x82, 0x04, 0x08,
+        0xB9, 0x00, 0x81, 0x04, 0x08,
         0xBA, 0x05, 0x00, 0x00, 0x00,
         0xCD, 0x80,
         0xB8, 0x01, 0x00, 0x00, 0x00,
@@ -45,7 +45,7 @@ static void make_guest_elf(unsigned char *elf, size_t size)
     put16(elf + 16, 2); /* ET_EXEC */
     put16(elf + 18, TCW_EM_386);
     put32(elf + 20, 1);
-    put32(elf + 24, 0x08048100);
+    put32(elf + 24, 0x08048000);
     put32(elf + 28, 52);
     put16(elf + 40, 52);
     put16(elf + 42, 32);
