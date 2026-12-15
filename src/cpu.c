@@ -347,6 +347,16 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     } else if (op >= 0x58 && op <= 0x5F) {
         rc = pop32(cpu, memory, &cpu->registers[op - 0x58]);
         if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0x9C) {
+        rc = push32(cpu, writable, cpu->eflags | 0x2u);
+        if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0x9D) {
+        uint32_t flags;
+        rc = pop32(cpu, memory, &flags);
+        if (rc != TCW_CPU_OK) return rc;
+        cpu->eflags = (flags & (TCW_EFLAGS_CF | TCW_EFLAGS_PF |
+                                TCW_EFLAGS_ZF | TCW_EFLAGS_SF |
+                                TCW_EFLAGS_DF | TCW_EFLAGS_OF)) | 0x2u;
     } else if (op == 0x90) {
         /* NOP */
     } else if (op == 0xF4) {
