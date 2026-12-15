@@ -396,6 +396,45 @@ int main(void)
     }
 
     {
+        const uint8_t repne_scasb_program[] = {
+            0xB8, 0x42, 0x00, 0x00, 0x00, /* AL=0x42 */
+            0xBF, 0x00, 0x20, 0x00, 0x00, /* mov edi,0x2000 */
+            0xB9, 0x03, 0x00, 0x00, 0x00, /* mov ecx,3 */
+            0xF2, 0xAE,                   /* repne scasb */
+            0xF4
+        };
+        const uint8_t bytes[] = {0x11, 0x42, 0x33};
+        assert(tcw_memory_write(&m, 0x2000, bytes, sizeof(bytes)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, repne_scasb_program, sizeof(repne_scasb_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ECX] == 1u);
+        assert(c.registers[TCW_EDI] == 0x2002u);
+        assert(c.eflags & TCW_EFLAGS_ZF);
+    }
+
+    {
+        const uint8_t repe_cmpsb_program[] = {
+            0xBE, 0x00, 0x20, 0x00, 0x00, /* mov esi,0x2000 */
+            0xBF, 0x10, 0x20, 0x00, 0x00, /* mov edi,0x2010 */
+            0xB9, 0x03, 0x00, 0x00, 0x00, /* mov ecx,3 */
+            0xF3, 0xA6,                   /* repe cmpsb */
+            0xF4
+        };
+        const uint8_t left[] = {1, 2, 3};
+        const uint8_t right[] = {1, 9, 3};
+        assert(tcw_memory_write(&m, 0x2000, left, sizeof(left)) == TCW_MEMORY_OK);
+        assert(tcw_memory_write(&m, 0x2010, right, sizeof(right)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, repe_cmpsb_program, sizeof(repe_cmpsb_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ECX] == 1u);
+        assert(c.registers[TCW_ESI] == 0x2002u);
+        assert(c.registers[TCW_EDI] == 0x2012u);
+        assert(!(c.eflags & TCW_EFLAGS_ZF));
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
