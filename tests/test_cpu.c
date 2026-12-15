@@ -281,6 +281,23 @@ int main(void)
     }
 
     {
+        const uint8_t mov_byte_immediate[] = {
+            0xB8, 0x11, 0x22, 0x33, 0x44, /* mov eax,0x44332211 */
+            0xC6, 0xC4, 0xAA,             /* mov ah,0xaa */
+            0xB9, 0x00, 0x20, 0x00, 0x00, /* mov ecx,0x2000 */
+            0xC6, 0x01, 0x7F,             /* mov byte [ecx],0x7f */
+            0xF4
+        };
+        uint8_t byte_value = 0;
+        put(&m, 0x1FB0, mov_byte_immediate, sizeof(mov_byte_immediate));
+        tcw_cpu_init(&c, 0x1FB0);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0x4433AA11u);
+        assert(tcw_memory_read(&m, 0x2000, &byte_value, 1) == TCW_MEMORY_OK);
+        assert(byte_value == 0x7Fu);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
