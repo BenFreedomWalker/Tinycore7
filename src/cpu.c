@@ -625,6 +625,30 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
                                cpu->registers[TCW_EAX]);
             if (rc != TCW_CPU_OK) return rc;
         }
+    } else if (op == 0xC6) {
+        uint8_t byte_value;
+        unsigned byte_reg, shift;
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        if (((modrm >> 3) & 7u) != 0) return TCW_CPU_E_OPCODE;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = fetch8(memory, &ip, &byte_value);
+        if (rc != TCW_CPU_OK) return rc;
+        if (rmop.is_register) {
+            byte_reg = rmop.reg;
+            shift = 0;
+            if (byte_reg >= 4) {
+                byte_reg -= 4;
+                shift = 8;
+            }
+            cpu->registers[byte_reg] =
+                (cpu->registers[byte_reg] & ~(0xFFu << shift)) |
+                ((uint32_t)byte_value << shift);
+        } else if (tcw_memory_write(writable, rmop.address,
+                                    &byte_value, 1) != TCW_MEMORY_OK) {
+            return TCW_CPU_E_MEMORY;
+        }
     } else if (op == 0xC7) {
         rc = fetch8(memory, &ip, &modrm);
         if (rc != TCW_CPU_OK) return rc;
