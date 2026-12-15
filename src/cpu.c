@@ -256,6 +256,36 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             rc = fetch32(memory, &ip, &imm);
             if (rc != TCW_CPU_OK) return rc;
             if (condition_true(cpu, second - 0x80)) ip += (int32_t)imm;
+        } else if (second == 0xB6 || second == 0xB7 ||
+                   second == 0xBE || second == 0xBF) {
+            uint8_t width;
+            uint32_t value;
+            rc = fetch8(memory, &ip, &modrm);
+            if (rc != TCW_CPU_OK) return rc;
+            reg = (modrm >> 3) & 7u;
+            rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+            if (rc != TCW_CPU_OK) return rc;
+            width = (second == 0xB6 || second == 0xBE) ? 1u : 2u;
+            if (rmop.is_register) {
+                value = cpu->registers[rmop.reg];
+                if (width == 1) {
+                    if (rmop.reg < 4) value &= 0xFFu;
+                    else value = (value >> 8) & 0xFFu;
+                } else value &= 0xFFFFu;
+            } else if (width == 1) {
+                uint8_t byte_value;
+                if (tcw_memory_read(memory, rmop.address, &byte_value, 1) != TCW_MEMORY_OK)
+                    return TCW_CPU_E_MEMORY;
+                value = byte_value;
+            } else {
+                uint16_t word_value;
+                if (tcw_memory_read(memory, rmop.address, &word_value, 2) != TCW_MEMORY_OK)
+                    return TCW_CPU_E_MEMORY;
+                value = word_value;
+            }
+            if (second == 0xBE) value = (uint32_t)(int32_t)(int8_t)value;
+            else if (second == 0xBF) value = (uint32_t)(int32_t)(int16_t)value;
+            cpu->registers[reg] = value;
         } else if (second == 0xAF) {
             int64_t product;
             rc = fetch8(memory, &ip, &modrm);
