@@ -480,6 +480,28 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             cpu->eflags &= ~(TCW_EFLAGS_CF | TCW_EFLAGS_OF);
             if (signed_product != (int64_t)(int32_t)cpu->registers[TCW_EAX])
                 cpu->eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_OF;
+        } else if (reg == 6) {
+            uint64_t dividend = ((uint64_t)cpu->registers[TCW_EDX] << 32) |
+                                cpu->registers[TCW_EAX];
+            uint64_t quotient;
+            if (!a) return TCW_CPU_E_DIVIDE;
+            quotient = dividend / a;
+            if (quotient > UINT32_MAX) return TCW_CPU_E_DIVIDE;
+            cpu->registers[TCW_EAX] = (uint32_t)quotient;
+            cpu->registers[TCW_EDX] = (uint32_t)(dividend % a);
+        } else if (reg == 7) {
+            int64_t dividend = (int64_t)(((uint64_t)cpu->registers[TCW_EDX] << 32) |
+                                         cpu->registers[TCW_EAX]);
+            int64_t divisor = (int32_t)a;
+            int64_t quotient, remainder;
+            if (!divisor || (dividend == INT64_MIN && divisor == -1))
+                return TCW_CPU_E_DIVIDE;
+            quotient = dividend / divisor;
+            remainder = dividend % divisor;
+            if (quotient < INT32_MIN || quotient > INT32_MAX)
+                return TCW_CPU_E_DIVIDE;
+            cpu->registers[TCW_EAX] = (uint32_t)(int32_t)quotient;
+            cpu->registers[TCW_EDX] = (uint32_t)(int32_t)remainder;
         } else return TCW_CPU_E_OPCODE;
     } else if (op == 0xC7) {
         rc = fetch8(memory, &ip, &modrm);
@@ -521,6 +543,7 @@ const char *tcw_cpu_error(int error)
     case TCW_CPU_E_ARGUMENT: return "invalid argument";
     case TCW_CPU_E_MEMORY: return "guest memory access or instruction fetch failed";
     case TCW_CPU_E_OPCODE: return "unsupported opcode or instruction form";
+    case TCW_CPU_E_DIVIDE: return "guest divide error";
     default: return "unknown CPU error";
     }
 }
