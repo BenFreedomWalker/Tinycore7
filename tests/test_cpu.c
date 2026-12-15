@@ -617,6 +617,20 @@ int main(void)
     }
 
     {
+        const uint8_t bswap_nop_program[] = {
+            0xB9, 0x12, 0x34, 0x56, 0x78, /* mov ecx,0x78563412 */
+            0x0F, 0xC9,                   /* bswap ecx */
+            0xB8, 0x00, 0x20, 0x00, 0x00, /* eax=0x2000 */
+            0x0F, 0x1F, 0x00,             /* nop dword [eax] */
+            0xF4
+        };
+        put(&m, 0x1FE0, bswap_nop_program, sizeof(bswap_nop_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ECX] == 0x12345678u);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
