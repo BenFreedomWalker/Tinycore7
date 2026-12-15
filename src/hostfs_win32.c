@@ -853,7 +853,8 @@ static int host_access(const char *path, uint32_t mode, void *context)
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
     char full[MAX_PATH];
     DWORD attrs;
-    (void)mode;
+    if (mode & ~7u)
+        return -LINUX_EINVAL;
     if (!path_is_safe(fs, path, full, sizeof(full)))
         return -LINUX_EACCES;
     attrs = GetFileAttributesA(full);
