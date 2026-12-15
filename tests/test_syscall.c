@@ -742,6 +742,23 @@ int main(void)
     cpu.registers[TCW_ECX] = 0;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
+    /* Linux permits either gettimeofday output pointer to be NULL. */
+    cpu.registers[TCW_EAX] = 78;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 78;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0x1A20;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        int32_t timezone[2] = {1, 1};
+        assert(tcw_memory_read(&memory, 0x1A20, timezone,
+                               sizeof(timezone)) == TCW_MEMORY_OK);
+        assert(timezone[0] == 0 && timezone[1] == 0);
+    }
 
     /* times writes the four-field i386 tms structure. */
     cpu.registers[TCW_EAX] = 43;
