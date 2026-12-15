@@ -46,6 +46,9 @@ int main(void)
     CHECK(CreateDirectoryA(file_path, NULL));
     CHECK(host.open("/existing-dir", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
+    CHECK(host.mkdir("/existing-dir", 0700, host.context) == -17);
+    CHECK(host.unlink("/existing-dir", host.context) == -21);
+    CHECK(host.rmdir("/exclusive", host.context) == -20);
 
     append_fd = host.open("/append", O_CREAT | O_EXCL | O_WRONLY,
                            0600, host.context);
