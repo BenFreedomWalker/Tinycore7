@@ -58,6 +58,12 @@ static int host_dup(int old_fd, int new_fd, void *context)
     return new_fd < 0 ? 8 : new_fd;
 }
 
+static int host_truncate(int fd, uint32_t length, void *context)
+{
+    (void)context;
+    return fd == 7 && length == 1234u ? 0 : -9;
+}
+
 static int host_sync(int fd, void *context)
 {
     (void)context;
@@ -174,7 +180,7 @@ int main(void)
     struct tcw_syscall_host host = {
         host_read, host_write, host_open, host_close, host_dup, host_seek, host_access,
         host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd,
-        host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, host_pipe, &io
+        host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, host_pipe, host_truncate, &io
     };
     const unsigned char message[] = "hello";
     unsigned char received[3];
@@ -348,6 +354,20 @@ int main(void)
     cpu.registers[TCW_ECX] = 9;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 9);
+
+    /* ftruncate changes the file length without changing guest memory. */
+    cpu.registers[TCW_EAX] = 93;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 1234;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EBX] = 8;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -9);
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = UINT32_MAX;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
 
     /* pipe returns a pair of guest descriptors in the supplied array. */
     cpu.registers[TCW_EAX] = 42;
