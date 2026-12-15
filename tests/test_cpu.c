@@ -103,6 +103,14 @@ int main(void)
         0x59,                         /* pop ecx */
         0xF4
     };
+    const uint8_t indirect_call_program[] = {
+        0xB8, 0x8D, 0x1E, 0x00, 0x00, /* mov eax,0x1e8d */
+        0xFF, 0xD0,                   /* call eax */
+        0xBB, 0x2A, 0x00, 0x00, 0x00, /* mov ebx,42 */
+        0xF4,
+        0xB9, 0x07, 0x00, 0x00, 0x00, /* target: mov ecx,7 */
+        0xC3                          /* ret */
+    };
     const uint8_t lea_program[] = {
         0xB8, 0x00, 0x20, 0x00, 0x00, /* mov eax,0x2000 */
         0xBB, 0x10, 0x00, 0x00, 0x00, /* mov ebx,16 */
@@ -183,6 +191,14 @@ int main(void)
     assert(c.registers[TCW_EDX] == 1);
     assert(c.eflags & TCW_EFLAGS_CF);
     assert(c.eflags & TCW_EFLAGS_OF);
+
+    put(&m, 0x1E80, indirect_call_program, sizeof(indirect_call_program));
+    tcw_cpu_init(&c, 0x1E80);
+    c.registers[TCW_ESP] = 0x2FF0;
+    assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_ECX] == 7u);
+    assert(c.registers[TCW_EBX] == 42u);
+    assert(c.registers[TCW_ESP] == 0x2FF0u);
 
     put(&m, 0x1E80, push_rm_program, sizeof(push_rm_program));
     tcw_cpu_init(&c, 0x1E80);
