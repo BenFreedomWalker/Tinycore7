@@ -23,7 +23,7 @@ int main(void)
     struct tcw_hostfs_win32 fs;
     struct tcw_syscall_host host;
     char temp_path[MAX_PATH], root[MAX_PATH], file_path[MAX_PATH];
-    char data[8] = {0};
+    char data[8] = {0}, cwd[64];
     int fd, duplicate, append_fd, pipefd[2];
 
     CHECK(GetTempPathA(MAX_PATH, temp_path) != 0);
@@ -56,6 +56,17 @@ int main(void)
     CHECK(host.close(fd, host.context) == 0);
     CHECK(host.open("/exclusive", O_DIRECTORY, 0, host.context) == -20);
     CHECK(host.open("/existing-dir", O_WRONLY, 0, host.context) == -13);
+    CHECK(host.chdir("/existing-dir", host.context) == 0);
+    CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 15);
+    CHECK(strcmp(cwd, "/existing-dir") == 0);
+    fd = host.open("relative-file", O_CREAT | O_EXCL | O_WRONLY, 0600,
+                   host.context);
+    CHECK(fd >= 3);
+    CHECK(host.close(fd, host.context) == 0);
+    CHECK(host.unlink("relative-file", host.context) == 0);
+    CHECK(host.chdir("/", host.context) == 0);
+    CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 2);
+    CHECK(strcmp(cwd, "/") == 0);
     CHECK(host.unlink("/missing", host.context) == -2);
     CHECK(host.rmdir("/missing", host.context) == -2);
     CHECK(host.mkdir("/nonempty-dir", 0700, host.context) == 0);
