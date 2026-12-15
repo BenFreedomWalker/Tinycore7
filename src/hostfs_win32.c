@@ -295,6 +295,23 @@ static int64_t host_read(int fd, void *buffer, size_t count, void *context)
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (count == 0) return 0;
+    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
+        GetFileType(h) == FILE_TYPE_PIPE) {
+        DWORD available = 0;
+        int nonblocking =
+            (fs->status_flags[fd - 3] & LINUX_O_NONBLOCK) != 0;
+        for (;;) {
+            if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL)) {
+                DWORD error = GetLastError();
+                if (error == ERROR_BROKEN_PIPE) return 0;
+                return win_error(error);
+            }
+            if (available != 0) break;
+            if (nonblocking) return -LINUX_EAGAIN;
+            Sleep(1);
+        }
+        if (request > available) request = available;
+    }
     if (!ReadFile(h, buffer, request, &amount, NULL)) {
         DWORD error = GetLastError();
         if (error == ERROR_BROKEN_PIPE) return 0;
@@ -383,7 +400,7 @@ static int host_pipe(int descriptors[2], void *context)
         return -LINUX_EIO;
     read_handle = CreateNamedPipeA(
         pipe_name, PIPE_ACCESS_INBOUND,
-        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT,
         1, 65536, 65536, 0, &security);
     if (read_handle == INVALID_HANDLE_VALUE)
         return win_error(GetLastError());
@@ -492,7 +509,8 @@ static int host_fcntl(int fd, uint32_t command, uint32_t argument,
     case 3: /* F_GETFL */
         return (int)fs->status_flags[slot];
     case 4: /* F_SETFL */
-        if (GetFileType(source) == FILE_TYPE_PIPE) {
+        if (GetFileType(source) == FILE_TYPE_PIPE &&
+            !fs->pipe_read_end[slot]) {
             DWORD mode = (argument & LINUX_O_NONBLOCK) ?
                          PIPE_NOWAIT : PIPE_WAIT;
             if (!SetNamedPipeHandleState(source, &mode, NULL, NULL))
