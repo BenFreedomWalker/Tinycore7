@@ -83,6 +83,16 @@ int main(void)
         0xF7, 0xEB,                   /* imul ebx: overflow */
         0xF4
     };
+    const uint8_t div_program[] = {
+        0xBA, 0x00, 0x00, 0x00, 0x00, /* mov edx,0 */
+        0xB8, 0x64, 0x00, 0x00, 0x00, /* mov eax,100 */
+        0xBB, 0x07, 0x00, 0x00, 0x00, /* mov ebx,7 */
+        0xF7, 0xF3,                   /* div ebx: 14 remainder 2 */
+        0xBA, 0xFF, 0xFF, 0xFF, 0xFF, /* mov edx,-1 */
+        0xB8, 0x9C, 0xFF, 0xFF, 0xFF, /* mov eax,-100 */
+        0xF7, 0xFB,                   /* idiv ebx: -14 remainder -2 */
+        0xF4
+    };
     const uint8_t parity_program[] = {
         0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 */
         0x35, 0x00, 0x00, 0x00, 0x00, /* xor eax,0: odd parity */
@@ -146,6 +156,24 @@ int main(void)
     assert(c.registers[TCW_EDX] == 1);
     assert(c.eflags & TCW_EFLAGS_CF);
     assert(c.eflags & TCW_EFLAGS_OF);
+
+    put(&m, 0x1B00, div_program, sizeof(div_program));
+    tcw_cpu_init(&c, 0x1B00);
+    assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == (uint32_t)-14);
+    assert(c.registers[TCW_EDX] == (uint32_t)-2);
+
+    {
+        const uint8_t divide_zero[] = {
+            0xB8, 0x01, 0x00, 0x00, 0x00,
+            0xBB, 0x00, 0x00, 0x00, 0x00,
+            0xF7, 0xF3
+        };
+        put(&m, 0x1C00, divide_zero, sizeof(divide_zero));
+        tcw_cpu_init(&c, 0x1C00);
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_E_DIVIDE);
+        assert(c.eip == 0x1C0A);
+    }
 
     put(&m, 0x1400, parity_program, sizeof(parity_program));
     tcw_cpu_init(&c, 0x1400);
