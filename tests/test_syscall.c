@@ -664,6 +664,34 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* getrusage returns the fixed 72-byte i386 structure for self/children/thread. */
+    cpu.registers[TCW_EAX] = 77;
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0x1A30;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    {
+        uint32_t usage[18];
+        size_t i;
+        assert(tcw_memory_read(&memory, 0x1A30, usage, sizeof(usage)) ==
+               TCW_MEMORY_OK);
+        for (i = 0; i < 18; ++i)
+            assert(usage[i] == 0);
+    }
+    cpu.registers[TCW_EBX] = (uint32_t)-1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EBX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EBX] = 2;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
+    cpu.registers[TCW_EBX] = 0;
+    cpu.registers[TCW_ECX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
 
     /* Extended UID/GID queries write zero IDs to each supplied pointer. */
     {
