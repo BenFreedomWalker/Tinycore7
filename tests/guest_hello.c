@@ -1,5 +1,3 @@
-#include <stdint.h>
-
 static const char message[] = "hello";
 
 __attribute__((naked, noreturn, used))
