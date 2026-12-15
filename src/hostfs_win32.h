@@ -20,6 +20,8 @@ struct tcw_hostfs_win32 {
     uint32_t status_flags[TCW_HOSTFS_MAX_FILES];
     uint32_t descriptor_flags[TCW_HOSTFS_MAX_FILES];
     unsigned char pipe_read_end[TCW_HOSTFS_MAX_FILES];
+    uint32_t pipe_ids[TCW_HOSTFS_MAX_FILES];
+    uint32_t next_pipe_id;
 };
 
 /* root is the host directory exposed as guest /. */
