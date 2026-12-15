@@ -226,6 +226,22 @@ int main(void)
         assert(c.registers[TCW_ESP] == 0x2FF0u);
     }
 
+    {
+        const uint8_t moffs_program[] = {
+            0xA1, 0x00, 0x20, 0x00, 0x00, /* mov eax,[0x2000] */
+            0xA3, 0x04, 0x20, 0x00, 0x00, /* mov [0x2004],eax */
+            0xF4
+        };
+        value = 0x13579BDFu;
+        assert(tcw_memory_write(&m, 0x2000, &value, 4) == TCW_MEMORY_OK);
+        put(&m, 0x1F60, moffs_program, sizeof(moffs_program));
+        tcw_cpu_init(&c, 0x1F60);
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0x13579BDFu);
+        assert(tcw_memory_read(&m, 0x2004, &value, 4) == TCW_MEMORY_OK);
+        assert(value == 0x13579BDFu);
+    }
+
     put(&m, 0x1F00, frame_program, sizeof(frame_program));
     tcw_cpu_init(&c, 0x1F00);
     c.registers[TCW_ESP] = 0x2FF0;
