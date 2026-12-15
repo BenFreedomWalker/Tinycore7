@@ -37,9 +37,11 @@ struct tcw_cpu {
 /* Initializes a 32-bit guest CPU. EFLAGS bit 1 is always set. */
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
-/* Supports the implemented 32-bit integer subset: register/memory MOV, LEA, stack, LEAVE, RET-immediate,
- * calls/returns, arithmetic, logical operations, immediate groups 69/6B/81/83, F7 TEST/MUL/IMUL/DIV/IDIV, signed IMUL, 32-bit shifts,
- * all short/near Jcc conditions. int 0x80 advances EIP and returns SYSCALL. */
+/* Supports a 32-bit integer subset: register/memory MOV and PUSH, LEA, stack,
+ * LEAVE, RET-immediate, calls/returns, arithmetic, logical operations,
+ * immediate groups 69/6B/81/83, F7 TEST/MUL/IMUL/DIV/IDIV, signed IMUL,
+ * 32-bit shifts, and all short/near Jcc conditions. int 0x80 advances EIP
+ * and returns SYSCALL. */
 int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory);
 
 /* Runs at most max_steps instructions; returns HALTED, STEP_LIMIT, or an error. */
