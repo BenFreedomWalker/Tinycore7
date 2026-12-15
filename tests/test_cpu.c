@@ -83,6 +83,13 @@ int main(void)
         0xF7, 0xEB,                   /* imul ebx: overflow */
         0xF4
     };
+    const uint8_t lea_program[] = {
+        0xB8, 0x00, 0x20, 0x00, 0x00, /* mov eax,0x2000 */
+        0xBB, 0x10, 0x00, 0x00, 0x00, /* mov ebx,16 */
+        0x8D, 0x44, 0x98,             /* lea eax,[eax+ebx*4] */
+        0x8D, 0x0D, 0x00, 0x30, 0x00, 0x00, /* lea ecx,[0x3000] */
+        0xF4
+    };
     const uint8_t div_program[] = {
         0xBA, 0x00, 0x00, 0x00, 0x00, /* mov edx,0 */
         0xB8, 0x64, 0x00, 0x00, 0x00, /* mov eax,100 */
@@ -156,6 +163,12 @@ int main(void)
     assert(c.registers[TCW_EDX] == 1);
     assert(c.eflags & TCW_EFLAGS_CF);
     assert(c.eflags & TCW_EFLAGS_OF);
+
+    put(&m, 0x1E00, lea_program, sizeof(lea_program));
+    tcw_cpu_init(&c, 0x1E00);
+    assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == 0x2040u);
+    assert(c.registers[TCW_ECX] == 0x3000u);
 
     put(&m, 0x1B00, div_program, sizeof(div_program));
     tcw_cpu_init(&c, 0x1B00);
