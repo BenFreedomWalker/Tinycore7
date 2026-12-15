@@ -121,37 +121,6 @@ static int write_byte_operand(struct tcw_cpu *c, struct tcw_memory *m,
            TCW_CPU_OK : TCW_CPU_E_MEMORY;
 }
 
-static int read_byte_operand(const struct tcw_cpu *c,
-                             const struct tcw_memory *m,
-                             const struct operand *o, uint8_t *v)
-{
-    if (o->is_register) {
-        unsigned reg = o->reg;
-        unsigned shift = 0;
-        if (reg >= 4) { reg -= 4; shift = 8; }
-        *v = (uint8_t)(c->registers[reg] >> shift);
-        return TCW_CPU_OK;
-    }
-    return tcw_memory_read(m, o->address, v, 1) == TCW_MEMORY_OK ?
-           TCW_CPU_OK : TCW_CPU_E_MEMORY;
-}
-
-static int write_byte_operand(struct tcw_cpu *c, struct tcw_memory *m,
-                              const struct operand *o, uint8_t v)
-{
-    if (o->is_register) {
-        unsigned reg = o->reg;
-        unsigned shift = 0;
-        if (reg >= 4) { reg -= 4; shift = 8; }
-        c->registers[reg] =
-            (c->registers[reg] & ~(0xFFu << shift)) |
-            ((uint32_t)v << shift);
-        return TCW_CPU_OK;
-    }
-    return tcw_memory_write(m, o->address, &v, 1) == TCW_MEMORY_OK ?
-           TCW_CPU_OK : TCW_CPU_E_MEMORY;
-}
-
 static void set_sz(struct tcw_cpu *c, uint32_t value)
 {
     uint8_t low = (uint8_t)value;
