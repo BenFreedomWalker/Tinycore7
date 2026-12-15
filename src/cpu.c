@@ -98,7 +98,7 @@ static void set_sz(struct tcw_cpu *c, uint32_t value)
     c->eflags &= ~(TCW_EFLAGS_ZF | TCW_EFLAGS_SF | TCW_EFLAGS_PF);
     if (!value) c->eflags |= TCW_EFLAGS_ZF;
     if (value & 0x80000000u) c->eflags |= TCW_EFLAGS_SF;
-    if (((0x6996u >> low) & 1u) == 0) c->eflags |= TCW_EFLAGS_PF;
+    if (((0x9669u >> low) & 1u) == 0) c->eflags |= TCW_EFLAGS_PF;
 }
 
 static int condition_true(const struct tcw_cpu *c, unsigned condition)
