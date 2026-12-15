@@ -58,6 +58,19 @@ static int host_dup(int old_fd, int new_fd, void *context)
     return new_fd < 0 ? 8 : new_fd;
 }
 
+static int mock_fcntl(int fd, uint32_t command, uint32_t argument,
+                         void *context)
+{
+    (void)context;
+    if (fd != 7) return -9;
+    if (command == 1) return 1;
+    if (command == 2) return argument == 1u ? 0 : -22;
+    if (command == 3) return 0x8000;
+    if (command == 4) return 0;
+    if (command == 0 || command == 1030) return 8;
+    return -22;
+}
+
 static int host_truncate(int fd, uint32_t length, void *context)
 {
     (void)context;
@@ -182,6 +195,7 @@ int main(void)
         host_stat64, host_fstat64, host_getdents64, host_chdir, host_getcwd,
         host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, host_pipe, host_truncate, &io
     };
+    host.fcntl = mock_fcntl;
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -215,6 +229,30 @@ int main(void)
     cpu.registers[TCW_EDX] = 2;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
+    /* fcntl is dispatched with the descriptor, command, and argument. */
+    cpu.registers[TCW_EAX] = 55;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 1;
+    cpu.registers[TCW_EDX] = 0;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 1);
+    cpu.registers[TCW_EAX] = 55;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 3;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0x8000u);
+    cpu.registers[TCW_EAX] = 55;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 2;
+    cpu.registers[TCW_EDX] = 1;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 0);
+    cpu.registers[TCW_EAX] = 55;
+    cpu.registers[TCW_EBX] = 7;
+    cpu.registers[TCW_ECX] = 999;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
 
     /* brk grows, shrinks, and releases its dedicated heap region. */
     assert(tcw_syscall_set_heap(&state, 0x3000, 0x8000) == TCW_SYSCALL_OK);
