@@ -72,6 +72,11 @@ int main(void)
     CHECK(host.chdir("/", host.context) == 0);
     CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 2);
     CHECK(strcmp(cwd, "/") == 0);
+    CHECK(host.chdir("existing-dir", host.context) == 0);
+    CHECK(host.chdir("..", host.context) == 0);
+    CHECK(host.chdir("../../..", host.context) == 0);
+    CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 2);
+    CHECK(strcmp(cwd, "/") == 0);
     CHECK(host.unlink("/missing", host.context) == -2);
     CHECK(host.rmdir("/missing", host.context) == -2);
     CHECK(host.mkdir("/nonempty-dir", 0700, host.context) == 0);
