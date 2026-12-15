@@ -288,6 +288,14 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         { uint32_t cf = cpu->eflags & TCW_EFLAGS_CF;
           cpu->registers[reg] = sub32(cpu, a, 1);
           cpu->eflags = (cpu->eflags & ~TCW_EFLAGS_CF) | cf; }
+    } else if (op == 0x8D) {
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        reg = (modrm >> 3) & 7u;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        if (rmop.is_register) return TCW_CPU_E_OPCODE;
+        cpu->registers[reg] = rmop.address;
     } else if (op == 0x89 || op == 0x8B || op == 0x01 || op == 0x03 ||
                op == 0x29 || op == 0x2B || op == 0x31 || op == 0x33 ||
                op == 0x39 || op == 0x3B || op == 0x85) {
