@@ -348,6 +348,7 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
         fs->pipe_read_end[fd - 3])
         return -LINUX_EBADF;
     if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
+        GetFileType(h) == FILE_TYPE_DISK &&
         (fs->status_flags[fd - 3] & LINUX_O_APPEND)) {
         LARGE_INTEGER end, position;
         end.QuadPart = 0;
