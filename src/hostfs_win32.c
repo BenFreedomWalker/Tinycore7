@@ -38,6 +38,7 @@ static int win_error(DWORD error)
     switch (error) {
     case ERROR_FILE_NOT_FOUND:
     case ERROR_PATH_NOT_FOUND: return -LINUX_ENOENT;
+    case ERROR_INVALID_HANDLE: return -LINUX_EBADF;
     case ERROR_ACCESS_DENIED:
     case ERROR_SHARING_VIOLATION: return -LINUX_EACCES;
     case ERROR_TOO_MANY_OPEN_FILES: return -LINUX_EMFILE;
