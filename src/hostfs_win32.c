@@ -360,6 +360,29 @@ static int host_pipe(int descriptors[2], void *context)
     return 0;
 }
 
+static int host_truncate(int fd, uint32_t length, void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE handle = get_handle(fs, fd);
+    LARGE_INTEGER current, target;
+    if (handle == INVALID_HANDLE_VALUE)
+        return -LINUX_EBADF;
+    if (!SetFilePointerEx(handle, target = (LARGE_INTEGER){0},
+                          &current, FILE_CURRENT))
+        return win_error(GetLastError());
+    target.QuadPart = (LONGLONG)length;
+    if (!SetFilePointerEx(handle, target, NULL, FILE_BEGIN))
+        return win_error(GetLastError());
+    if (!SetEndOfFile(handle)) {
+        DWORD error = GetLastError();
+        SetFilePointerEx(handle, current, NULL, FILE_BEGIN);
+        return win_error(error);
+    }
+    if (!SetFilePointerEx(handle, current, NULL, FILE_BEGIN))
+        return win_error(GetLastError());
+    return 0;
+}
+
 static int host_sync(int fd, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -689,6 +712,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->dup = host_dup;
     host->sync = host_sync;
     host->pipe = host_pipe;
+    host->truncate = host_truncate;
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
