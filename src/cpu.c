@@ -222,16 +222,18 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         rc = push32(cpu, writable, (uint32_t)(int32_t)(int8_t)rel);
         if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0xC3 || op == 0xC2) {
-        rc = pop32(cpu, memory, &ip);
-        if (rc != TCW_CPU_OK) return rc;
+        uint16_t cleanup = 0;
         if (op == 0xC2) {
             uint8_t lo, hi;
             rc = fetch8(memory, &ip, &lo);
             if (rc != TCW_CPU_OK) return rc;
             rc = fetch8(memory, &ip, &hi);
             if (rc != TCW_CPU_OK) return rc;
-            cpu->registers[TCW_ESP] += (uint32_t)(lo | ((uint16_t)hi << 8));
+            cleanup = (uint16_t)(lo | ((uint16_t)hi << 8));
         }
+        rc = pop32(cpu, memory, &ip);
+        if (rc != TCW_CPU_OK) return rc;
+        cpu->registers[TCW_ESP] += cleanup;
     } else if (op == 0xC9) {
         uint32_t old_ebp;
         cpu->registers[TCW_ESP] = cpu->registers[TCW_EBP];
