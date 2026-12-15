@@ -574,6 +574,49 @@ int main(void)
     }
 
     {
+        const uint8_t pusha_popa_program[] = {
+            0xB8, 0x01, 0x00, 0x00, 0x00,
+            0xB9, 0x02, 0x00, 0x00, 0x00,
+            0xBA, 0x03, 0x00, 0x00, 0x00,
+            0xBB, 0x04, 0x00, 0x00, 0x00,
+            0x60,                         /* pusha */
+            0xB8, 0xAA, 0x00, 0x00, 0x00,
+            0x61,                         /* popa */
+            0xF4
+        };
+        put(&m, 0x1FE0, pusha_popa_program, sizeof(pusha_popa_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        c.registers[TCW_ESP] = 0x2FF0;
+        c.registers[TCW_EBP] = 0x55;
+        c.registers[TCW_ESI] = 0x66;
+        c.registers[TCW_EDI] = 0x77;
+        assert(tcw_cpu_run(&c, &m, 48) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 1u);
+        assert(c.registers[TCW_ECX] == 2u);
+        assert(c.registers[TCW_EDX] == 3u);
+        assert(c.registers[TCW_EBX] == 4u);
+        assert(c.registers[TCW_EBP] == 0x55u);
+        assert(c.registers[TCW_ESI] == 0x66u);
+        assert(c.registers[TCW_EDI] == 0x77u);
+        assert(c.registers[TCW_ESP] == 0x2FF0u);
+    }
+
+    {
+        const uint8_t sign_extension_program[] = {
+            0xB8, 0x00, 0x00, 0x00, 0x80, /* eax=INT_MIN */
+            0x99,                         /* cdq */
+            0xB8, 0xFE, 0xFF, 0xFF, 0xFF, /* eax=-2 */
+            0x98,                         /* cwde from AX */
+            0xF4
+        };
+        put(&m, 0x1FE0, sign_extension_program, sizeof(sign_extension_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EDX] == 0xFFFFFFFFu);
+        assert(c.registers[TCW_EAX] == 0xFFFFFFFEu);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
