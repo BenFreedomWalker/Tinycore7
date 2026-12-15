@@ -290,7 +290,7 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
                     cpu->registers[TCW_EAX] = value;
                 cpu->registers[TCW_ESI] += (uint32_t)delta;
             } else {
-                uint32_t lhs, rhs;
+                uint32_t lhs = 0, rhs = 0;
                 if (op == 0xA6 || op == 0xA7) {
                     rc = tcw_memory_read(memory, cpu->registers[TCW_ESI], &lhs, width);
                     if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
@@ -304,6 +304,7 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
                     if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
                     if (width == 1) lhs &= 0xFFu;
                 }
+                if (width == 1) { lhs &= 0xFFu; rhs &= 0xFFu; }
                 (void)sub32(cpu, lhs, rhs);
                 cpu->registers[TCW_EDI] += (uint32_t)delta;
             }
