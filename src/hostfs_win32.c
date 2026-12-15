@@ -368,14 +368,10 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
         fs->pipe_read_end[fd - 3])
         return -LINUX_EBADF;
     if (count == 0) return 0;
-    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
-        GetFileType(h) == FILE_TYPE_DISK &&
-        (fs->status_flags[fd - 3] & LINUX_O_APPEND)) {
-        LARGE_INTEGER end, position;
-        end.QuadPart = 0;
-        if (!SetFilePointerEx(h, end, &position, FILE_END))
-            return win_error(GetLastError());
-    }
+    /* O_APPEND handles are opened with FILE_APPEND_DATA. Windows then
+       appends each synchronous WriteFile operation at EOF atomically,
+       without racing a separate SetFilePointerEx call. F_SETFL can toggle
+       the guest flag; the handle already has append access when writable. */
     if (!WriteFile(h, buffer, request, &amount, NULL)) {
         DWORD error = GetLastError();
         if (error == ERROR_NO_DATA || error == ERROR_PIPE_LISTENING)
