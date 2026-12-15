@@ -435,6 +435,40 @@ int main(void)
     }
 
     {
+        const uint8_t lodsb_program[] = {
+            0xBE, 0x00, 0x20, 0x00, 0x00, /* mov esi,0x2000 */
+            0xB9, 0x02, 0x00, 0x00, 0x00, /* mov ecx,2 */
+            0xF3, 0xAC,                   /* rep lodsb */
+            0xF4
+        };
+        const uint8_t bytes[] = {0x31, 0x82};
+        assert(tcw_memory_write(&m, 0x2000, bytes, sizeof(bytes)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, lodsb_program, sizeof(lodsb_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert((c.registers[TCW_EAX] & 0xFFu) == 0x82u);
+        assert(c.registers[TCW_ESI] == 0x2002u);
+        assert(c.registers[TCW_ECX] == 0u);
+    }
+
+    {
+        const uint8_t byte_compare_flags[] = {
+            0xB8, 0x80, 0x00, 0x00, 0x00, /* AL=0x80 */
+            0xBF, 0x00, 0x20, 0x00, 0x00, /* mov edi,0x2000 */
+            0xAE,                         /* scasb */
+            0xF4
+        };
+        uint8_t zero = 0;
+        assert(tcw_memory_write(&m, 0x2000, &zero, 1) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, byte_compare_flags, sizeof(byte_compare_flags));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.eflags & TCW_EFLAGS_SF);
+        assert(!(c.eflags & TCW_EFLAGS_CF));
+        assert(!(c.eflags & TCW_EFLAGS_OF));
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
