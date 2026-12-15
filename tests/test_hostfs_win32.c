@@ -37,6 +37,8 @@ int main(void)
                    host.context);
     CHECK(fd >= 3);
     CHECK(host.close(fd, host.context) == 0);
+    CHECK(host.access("/exclusive", 0, host.context) == 0);
+    CHECK(host.access("/exclusive", 8, host.context) == -22);
     CHECK(host.open("/exclusive", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
     CHECK(snprintf(file_path, sizeof(file_path), "%s\\existing-dir", root) <
