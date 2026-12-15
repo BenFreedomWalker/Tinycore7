@@ -172,7 +172,20 @@ int main(void)
         put(&m, 0x1C00, divide_zero, sizeof(divide_zero));
         tcw_cpu_init(&c, 0x1C00);
         assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_E_DIVIDE);
-        assert(c.eip == 0x1C0A);
+        assert(c.eip == 0x1C00);
+    }
+
+    {
+        const uint8_t divide_overflow[] = {
+            0xBA, 0x01, 0x00, 0x00, 0x00,
+            0xB8, 0x00, 0x00, 0x00, 0x00,
+            0xBB, 0x01, 0x00, 0x00, 0x00,
+            0xF7, 0xF3
+        };
+        put(&m, 0x1D00, divide_overflow, sizeof(divide_overflow));
+        tcw_cpu_init(&c, 0x1D00);
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_E_DIVIDE);
+        assert(c.eip == 0x1D00);
     }
 
     put(&m, 0x1400, parity_program, sizeof(parity_program));
