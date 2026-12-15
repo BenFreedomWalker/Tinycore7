@@ -51,6 +51,13 @@ int main(void)
         0xBB, 0x2A, 0x00, 0x00, 0x00, /* mov ebx,42 */
         0xF4
     };
+    const uint8_t shift_program[] = {
+        0xB8, 0x01, 0x00, 0x00, 0x80, /* mov eax,0x80000001 */
+        0xC1, 0xE0, 0x01,             /* shl eax,1 */
+        0xC1, 0xE8, 0x01,             /* shr eax,1 */
+        0xC1, 0xF8, 0x01,             /* sar eax,1 */
+        0xF4
+    };
     const uint8_t parity_program[] = {
         0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 */
         0x35, 0x00, 0x00, 0x00, 0x00, /* xor eax,0: odd parity */
@@ -91,6 +98,11 @@ int main(void)
     assert(c.registers[TCW_EAX] == 126);
     assert(c.registers[TCW_EBX] == 42);
     assert(c.eflags & TCW_EFLAGS_ZF);
+
+    put(&m, 0x1700, shift_program, sizeof(shift_program));
+    tcw_cpu_init(&c, 0x1700);
+    assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == 0xC0000000u);
 
     put(&m, 0x1400, parity_program, sizeof(parity_program));
     tcw_cpu_init(&c, 0x1400);
