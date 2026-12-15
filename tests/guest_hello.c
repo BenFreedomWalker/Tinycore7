@@ -1,4 +1,4 @@
-static const char message[] = "hello";
+const char message[] = "hello";
 
 __attribute__((naked, noreturn, used))
 void _start(void)
