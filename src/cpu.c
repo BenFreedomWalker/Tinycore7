@@ -252,7 +252,28 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         uint8_t second;
         rc = fetch8(memory, &ip, &second);
         if (rc != TCW_CPU_OK) return rc;
-        if (second >= 0x80 && second <= 0x8F) {
+        if (second >= 0x90 && second <= 0x9F) {
+            uint8_t byte_value;
+            rc = fetch8(memory, &ip, &modrm);
+            if (rc != TCW_CPU_OK) return rc;
+            rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+            if (rc != TCW_CPU_OK) return rc;
+            byte_value = (uint8_t)condition_true(cpu, second - 0x90);
+            if (rmop.is_register) {
+                unsigned byte_reg = rmop.reg;
+                unsigned shift = 0;
+                if (byte_reg >= 4) {
+                    byte_reg -= 4;
+                    shift = 8;
+                }
+                cpu->registers[byte_reg] =
+                    (cpu->registers[byte_reg] & ~(0xFFu << shift)) |
+                    ((uint32_t)byte_value << shift);
+            } else if (tcw_memory_write(writable, rmop.address,
+                                       &byte_value, 1) != TCW_MEMORY_OK) {
+                return TCW_CPU_E_MEMORY;
+            }
+        } else if (second >= 0x80 && second <= 0x8F) {
             rc = fetch32(memory, &ip, &imm);
             if (rc != TCW_CPU_OK) return rc;
             if (condition_true(cpu, second - 0x80)) ip += (int32_t)imm;
