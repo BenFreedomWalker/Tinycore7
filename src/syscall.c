@@ -323,7 +323,8 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
     int32_t timeval[2], timezone[2] = {0, 0};
     if (!guest_wall_time(&timeval[0], &timeval[1]))
         return -LINUX_EIO;
-    if (tcw_memory_write(memory, timeval_address, timeval,
+    if (timeval_address &&
+        tcw_memory_write(memory, timeval_address, timeval,
                          sizeof(timeval)) != TCW_MEMORY_OK)
         return -LINUX_EFAULT;
     if (timezone_address &&
