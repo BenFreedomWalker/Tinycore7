@@ -335,6 +335,67 @@ int main(void)
     }
 
     {
+        const uint8_t rep_movsb_program[] = {
+            0xBE, 0x00, 0x20, 0x00, 0x00, /* mov esi,0x2000 */
+            0xBF, 0x10, 0x20, 0x00, 0x00, /* mov edi,0x2010 */
+            0xB9, 0x03, 0x00, 0x00, 0x00, /* mov ecx,3 */
+            0xF3, 0xA4,                   /* rep movsb */
+            0xF4
+        };
+        const uint8_t source[] = {0x12, 0x34, 0x56};
+        uint8_t copied[3] = {0};
+        assert(tcw_memory_write(&m, 0x2000, source, sizeof(source)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, rep_movsb_program, sizeof(rep_movsb_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ECX] == 0);
+        assert(c.registers[TCW_ESI] == 0x2003u);
+        assert(c.registers[TCW_EDI] == 0x2013u);
+        assert(tcw_memory_read(&m, 0x2010, copied, sizeof(copied)) == TCW_MEMORY_OK);
+        assert(copied[0] == 0x12 && copied[1] == 0x34 && copied[2] == 0x56);
+    }
+
+    {
+        const uint8_t rep_stosd_program[] = {
+            0xB8, 0xDD, 0xCC, 0xBB, 0xAA, /* mov eax,0xaabbccdd */
+            0xBF, 0x20, 0x20, 0x00, 0x00, /* mov edi,0x2020 */
+            0xB9, 0x02, 0x00, 0x00, 0x00, /* mov ecx,2 */
+            0xF3, 0xAB,                   /* rep stosd */
+            0xF4
+        };
+        uint32_t first = 0, second = 0;
+        put(&m, 0x1FF0, rep_stosd_program, sizeof(rep_stosd_program));
+        tcw_cpu_init(&c, 0x1FF0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EDI] == 0x2028u);
+        assert(tcw_memory_read(&m, 0x2020, &first, 4) == TCW_MEMORY_OK);
+        assert(tcw_memory_read(&m, 0x2024, &second, 4) == TCW_MEMORY_OK);
+        assert(first == 0xAABBCCDDu && second == 0xAABBCCDDu);
+    }
+
+    {
+        const uint8_t direction_program[] = {
+            0xBE, 0x02, 0x20, 0x00, 0x00, /* mov esi,0x2002 */
+            0xBF, 0x32, 0x20, 0x00, 0x00, /* mov edi,0x2032 */
+            0xFD,                         /* std */
+            0xA4,                         /* movsb */
+            0xFC,                         /* cld */
+            0xF4
+        };
+        uint8_t copied = 0;
+        const uint8_t source[] = {0x61, 0x62, 0x63};
+        assert(tcw_memory_write(&m, 0x2000, source, sizeof(source)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, direction_program, sizeof(direction_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ESI] == 0x2001u);
+        assert(c.registers[TCW_EDI] == 0x2031u);
+        assert(!(c.eflags & TCW_EFLAGS_DF));
+        assert(tcw_memory_read(&m, 0x2032, &copied, 1) == TCW_MEMORY_OK);
+        assert(copied == 0x63u);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
