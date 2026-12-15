@@ -42,6 +42,12 @@ static int win_error(DWORD error)
     case ERROR_ACCESS_DENIED:
     case ERROR_SHARING_VIOLATION: return -LINUX_EACCES;
     case ERROR_TOO_MANY_OPEN_FILES: return -LINUX_EMFILE;
+    case ERROR_NOT_ENOUGH_MEMORY:
+    case ERROR_OUTOFMEMORY: return -12; /* ENOMEM */
+    case ERROR_DISK_FULL: return -28; /* ENOSPC */
+    case ERROR_WRITE_PROTECT: return -30; /* EROFS */
+    case ERROR_FILENAME_EXCED_RANGE: return -36; /* ENAMETOOLONG */
+    case ERROR_NOT_SAME_DEVICE: return -18; /* EXDEV */
     case ERROR_INVALID_PARAMETER: return -LINUX_EINVAL;
     case ERROR_ALREADY_EXISTS:
     case ERROR_FILE_EXISTS: return -17; /* EEXIST */
