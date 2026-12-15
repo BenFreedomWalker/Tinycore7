@@ -32,8 +32,9 @@ int main(void)
     assert(host.close(fd, host.context) == 0);
     assert(host.open("/exclusive", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
-    assert(CreateDirectoryA((snprintf(file_path, sizeof(file_path),
-           "%s\\existing-dir", root), file_path), NULL));
+    assert(snprintf(file_path, sizeof(file_path), "%s\\existing-dir", root) <
+           (int)sizeof(file_path));
+    assert(CreateDirectoryA(file_path, NULL));
     assert(host.open("/existing-dir", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
 
