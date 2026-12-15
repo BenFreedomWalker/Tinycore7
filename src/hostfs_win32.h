@@ -26,6 +26,7 @@ struct tcw_hostfs_win32 {
 
 /* root is the host directory exposed as guest /. */
 int tcw_hostfs_win32_init(struct tcw_hostfs_win32 *fs, const char *root);
+void tcw_hostfs_win32_destroy(struct tcw_hostfs_win32 *fs);
 void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
                            struct tcw_syscall_host *host);
 #endif
