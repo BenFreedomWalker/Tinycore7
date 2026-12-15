@@ -866,6 +866,12 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
                  host->dup((int)cpu->registers[TCW_EBX],
                            (int)cpu->registers[TCW_ECX], host->context);
         break;
+    case 55: /* fcntl */
+        result = (!host || !host->fcntl) ? -LINUX_ENOSYS :
+                 host->fcntl((int)cpu->registers[TCW_EBX],
+                             cpu->registers[TCW_ECX],
+                             cpu->registers[TCW_EDX], host->context);
+        break;
     case 93: /* ftruncate */
         if ((int32_t)cpu->registers[TCW_ECX] < 0)
             result = -LINUX_EINVAL;
