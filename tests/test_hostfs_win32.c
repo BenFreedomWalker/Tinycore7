@@ -7,6 +7,8 @@
 #define O_WRONLY 1u
 #define O_CREAT  0x40u
 #define O_EXCL   0x80u
+#define O_TRUNC  0x200u
+#define O_DIRECTORY 0x10000u
 #define O_NONBLOCK 0x800u
 
 #define CHECK(expression) do { \
@@ -49,6 +51,12 @@ int main(void)
     CHECK(host.mkdir("/existing-dir", 0700, host.context) == -17);
     CHECK(host.unlink("/existing-dir", host.context) == -21);
     CHECK(host.rmdir("/exclusive", host.context) == -20);
+    CHECK(host.open("/existing-dir", O_DIRECTORY, 0, host.context) >= 3);
+    fd = host.open("/existing-dir", O_DIRECTORY, 0, host.context);
+    CHECK(fd >= 3);
+    CHECK(host.close(fd, host.context) == 0);
+    CHECK(host.open("/exclusive", O_DIRECTORY, 0, host.context) == -20);
+    CHECK(host.open("/existing-dir", O_WRONLY, 0, host.context) == -13);
     CHECK(host.unlink("/missing", host.context) == -2);
     CHECK(host.rmdir("/missing", host.context) == -2);
     CHECK(host.mkdir("/nonempty-dir", 0700, host.context) == 0);
