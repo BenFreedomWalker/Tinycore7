@@ -309,6 +309,13 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
     else
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
+        (fs->status_flags[fd - 3] & LINUX_O_APPEND)) {
+        LARGE_INTEGER end, position;
+        end.QuadPart = 0;
+        if (!SetFilePointerEx(h, end, &position, FILE_END))
+            return win_error(GetLastError());
+    }
     if (!WriteFile(h, buffer, request, &amount, NULL))
         return win_error(GetLastError());
     return amount;
