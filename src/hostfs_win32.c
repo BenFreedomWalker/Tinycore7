@@ -444,10 +444,15 @@ static int host_pipe(int descriptors[2], void *context)
         fs->descriptor_flags[slots[i]] = 0;
     }
     {
-        uint32_t pipe_id = ++fs->next_file_description_id;
-        if (pipe_id == 0) pipe_id = ++fs->next_file_description_id;
-        fs->file_description_ids[slots[0]] = pipe_id;
-        fs->file_description_ids[slots[1]] = pipe_id;
+        uint32_t read_id = ++fs->next_file_description_id;
+        uint32_t write_id;
+        if (read_id == 0)
+            read_id = ++fs->next_file_description_id;
+        write_id = ++fs->next_file_description_id;
+        if (write_id == 0)
+            write_id = ++fs->next_file_description_id;
+        fs->file_description_ids[slots[0]] = read_id;
+        fs->file_description_ids[slots[1]] = write_id;
     }
     descriptors[0] = (int)slots[0] + 3;
     descriptors[1] = (int)slots[1] + 3;
