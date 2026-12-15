@@ -471,6 +471,8 @@ static int host_truncate(int fd, uint32_t length, void *context)
         return -LINUX_EBADF;
     if (GetFileType(handle) != FILE_TYPE_DISK)
         return -LINUX_EINVAL;
+    if ((fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_RDONLY)
+        return -LINUX_EBADF;
     if (!GetFileInformationByHandle(handle, &information))
         return win_error(GetLastError());
     if (information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
