@@ -38,6 +38,20 @@ int tcw_syscall_set_heap(struct tcw_syscall_state *state,
     return TCW_SYSCALL_OK;
 }
 
+static int32_t guest_getrusage(struct tcw_memory *memory,
+                                 int32_t who, uint32_t address)
+{
+    uint32_t usage[18] = {0};
+
+    /* The current guest has no accounting scheduler or child processes. */
+    if (who != -1 && who != 0 && who != 1)
+        return -LINUX_EINVAL;
+    if (tcw_memory_write(memory, address, usage, sizeof(usage)) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return 0;
+}
+
 static int32_t guest_brk(struct tcw_memory *memory,
                          struct tcw_syscall_state *state,
                          uint32_t requested)
@@ -831,6 +845,10 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 78: /* gettimeofday */
         result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],
                                     cpu->registers[TCW_ECX]);
+        break;
+    case 77: /* getrusage */
+        result = guest_getrusage(memory, (int32_t)cpu->registers[TCW_EBX],
+                                 cpu->registers[TCW_ECX]);
         break;
     case 20: /* getpid */
         result = 1;
