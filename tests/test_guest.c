@@ -10,61 +10,6 @@ struct output_state {
     size_t size;
 };
 
-static void put16(unsigned char *p, unsigned value)
-{
-    p[0] = (unsigned char)value;
-    p[1] = (unsigned char)(value >> 8);
-}
-
-static void put32(unsigned char *p, unsigned long value)
-{
-    p[0] = (unsigned char)value;
-    p[1] = (unsigned char)(value >> 8);
-    p[2] = (unsigned char)(value >> 16);
-    p[3] = (unsigned char)(value >> 24);
-}
-
-static void make_guest_elf(unsigned char *elf, size_t size)
-{
-    unsigned char *ph;
-    const unsigned char code[] = {
-        0xB8, 0x04, 0x00, 0x00, 0x00, /* write */
-        0xBB, 0x01, 0x00, 0x00, 0x00, /* stdout */
-        0xB9, 0x00, 0x81, 0x04, 0x08, /* message at 0x08048100 */
-        0xBA, 0x05, 0x00, 0x00, 0x00,
-        0xCD, 0x80,
-        0xB8, 0x01, 0x00, 0x00, 0x00, /* exit */
-        0xBB, 0x07, 0x00, 0x00, 0x00,
-        0xCD, 0x80
-    };
-
-    memset(elf, 0, size);
-    memcpy(elf, "\177ELF", 4);
-    elf[4] = TCW_ELFCLASS32;
-    elf[5] = 1;
-    elf[6] = 1;
-    put16(elf + 16, 2); /* ET_EXEC */
-    put16(elf + 18, TCW_EM_386);
-    put32(elf + 20, 1);
-    put32(elf + 24, 0x08048000);
-    put32(elf + 28, 52);
-    put16(elf + 40, 52);
-    put16(elf + 42, 32);
-    put16(elf + 44, 1);
-
-    ph = elf + 52;
-    put32(ph, 1);          /* PT_LOAD */
-    put32(ph + 4, 0x100);  /* file offset */
-    put32(ph + 8, 0x08048000);
-    put32(ph + 16, 0x106); /* code + message */
-    put32(ph + 20, 0x1000);
-    put32(ph + 24, 7);     /* PF_R | PF_W | PF_X */
-    put32(ph + 28, 1);
-
-    memcpy(elf + 0x100, code, sizeof(code));
-    memcpy(elf + 0x200, "hello", 5);
-}
-
 static int64_t guest_write(int fd, const void *buffer, size_t count,
                            void *context)
 {
@@ -137,6 +82,6 @@ int main(void)
 
     tcw_memory_destroy(&memory);
     tcw_elf_unload(NULL, &image);
-    puts("ELF32 file load through guest execution integration passed");
+    puts("compiler-built i386 ELF execution integration passed");
     return 0;
 }
