@@ -221,7 +221,12 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
             fs->directory_offsets[i] = 0;
             fs->searches[i] = NULL;
             fs->pipe_read_end[i] = 0;
-            fs->pipe_ids[i] = 0;
+            {
+                uint32_t description_id = ++fs->next_file_description_id;
+                if (description_id == 0)
+                    description_id = ++fs->next_file_description_id;
+                fs->file_description_ids[i] = description_id;
+            }
             fs->status_flags[i] = flags & (LINUX_O_ACCMODE | LINUX_O_APPEND | LINUX_O_NONBLOCK | LINUX_O_LARGEFILE | LINUX_O_DIRECTORY);
             fs->descriptor_flags[i] = (flags & LINUX_O_CLOEXEC) ? 1u : 0u;
             return (int)i + 3;
@@ -281,7 +286,7 @@ static int host_dup(int old_fd, int new_fd, void *context)
     fs->directory_offsets[target_slot] = 0;
     fs->status_flags[target_slot] = fs->status_flags[source_slot];
     fs->pipe_read_end[target_slot] = fs->pipe_read_end[source_slot];
-    fs->pipe_ids[target_slot] = fs->pipe_ids[source_slot];
+    fs->file_description_ids[target_slot] = fs->file_description_ids[source_slot];
     fs->descriptor_flags[target_slot] = 0;
     return new_fd;
 }
@@ -375,7 +380,7 @@ static int host_close(int fd, void *context)
         fs->directory_paths[slot][0] = '\0';
         fs->status_flags[slot] = 0;
         fs->pipe_read_end[slot] = 0;
-        fs->pipe_ids[slot] = 0;
+        fs->file_description_ids[slot] = 0;
         fs->descriptor_flags[slot] = 0;
     }
     fs->handles[fd - 3] = NULL;
@@ -439,10 +444,10 @@ static int host_pipe(int descriptors[2], void *context)
         fs->descriptor_flags[slots[i]] = 0;
     }
     {
-        uint32_t pipe_id = ++fs->next_pipe_id;
-        if (pipe_id == 0) pipe_id = ++fs->next_pipe_id;
-        fs->pipe_ids[slots[0]] = pipe_id;
-        fs->pipe_ids[slots[1]] = pipe_id;
+        uint32_t pipe_id = ++fs->next_file_description_id;
+        if (pipe_id == 0) pipe_id = ++fs->next_file_description_id;
+        fs->file_description_ids[slots[0]] = pipe_id;
+        fs->file_description_ids[slots[1]] = pipe_id;
     }
     descriptors[0] = (int)slots[0] + 3;
     descriptors[1] = (int)slots[1] + 3;
@@ -534,11 +539,11 @@ static int host_fcntl(int fd, uint32_t command, uint32_t argument,
             uint32_t updated =
                 (fs->status_flags[slot] & ~mutable_flags) |
                 (argument & (LINUX_O_APPEND | LINUX_O_NONBLOCK));
-            uint32_t pipe_id = fs->pipe_ids[slot];
+            uint32_t pipe_id = fs->file_description_ids[slot];
             size_t i;
             if (pipe_id != 0) {
                 for (i = 0; i < TCW_HOSTFS_MAX_FILES; ++i) {
-                    if (fs->handles[i] && fs->pipe_ids[i] == pipe_id)
+                    if (fs->handles[i] && fs->file_description_ids[i] == pipe_id)
                         fs->status_flags[i] = updated;
                 }
             } else {
