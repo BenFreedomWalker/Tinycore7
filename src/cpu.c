@@ -387,16 +387,6 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rel != 0x80) return TCW_CPU_E_OPCODE;
         cpu->eip = ip;
         return TCW_CPU_SYSCALL;
-    } else if (op == 0x68) {
-        rc = fetch32(memory, &ip, &imm);
-        if (rc != TCW_CPU_OK) return rc;
-        rc = push32(cpu, writable, imm);
-        if (rc != TCW_CPU_OK) return rc;
-    } else if (op == 0x6A) {
-        rc = fetch8(memory, &ip, &rel);
-        if (rc != TCW_CPU_OK) return rc;
-        rc = push32(cpu, writable, (uint32_t)(int32_t)(int8_t)rel);
-        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0xC3 || op == 0xC2) {
         uint16_t cleanup = 0;
         if (op == 0xC2) {
