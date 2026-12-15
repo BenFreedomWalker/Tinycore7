@@ -648,7 +648,7 @@ int main(void)
     {
         const uint8_t jecxz_program[] = {
             0x31, 0xC9,                   /* xor ecx,ecx */
-            0xE3, 0x02,                   /* jecxz over mov */
+            0xE3, 0x05,                   /* jecxz over mov */
             0xB8, 0x01, 0x00, 0x00, 0x00,
             0xBB, 0x2A, 0x00, 0x00, 0x00,
             0xF4
