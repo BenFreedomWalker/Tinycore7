@@ -38,6 +38,19 @@ int tcw_syscall_set_heap(struct tcw_syscall_state *state,
     return TCW_SYSCALL_OK;
 }
 
+static int32_t guest_times(struct tcw_memory *memory, uint32_t address)
+{
+    uint32_t values[4] = {0, 0, 0, 0};
+    clock_t elapsed = clock();
+
+    if (elapsed != (clock_t)-1)
+        values[0] = (uint32_t)elapsed;
+    if (tcw_memory_write(memory, address, values, sizeof(values)) !=
+        TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return (int32_t)values[0];
+}
+
 static int32_t guest_getrusage(struct tcw_memory *memory,
                                  int32_t who, uint32_t address)
 {
@@ -845,6 +858,9 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 78: /* gettimeofday */
         result = guest_gettimeofday(memory, cpu->registers[TCW_EBX],
                                     cpu->registers[TCW_ECX]);
+        break;
+    case 43: /* times */
+        result = guest_times(memory, cpu->registers[TCW_EBX]);
         break;
     case 77: /* getrusage */
         result = guest_getrusage(memory, (int32_t)cpu->registers[TCW_EBX],
