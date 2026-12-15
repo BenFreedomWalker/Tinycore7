@@ -92,9 +92,40 @@ static int write_operand(struct tcw_cpu *c, struct tcw_memory *m,
 
 static void set_sz(struct tcw_cpu *c, uint32_t value)
 {
-    c->eflags &= ~(TCW_EFLAGS_ZF | TCW_EFLAGS_SF);
+    uint8_t low = (uint8_t)value;
+    low ^= (uint8_t)(low >> 4);
+    low &= 0x0Fu;
+    c->eflags &= ~(TCW_EFLAGS_ZF | TCW_EFLAGS_SF | TCW_EFLAGS_PF);
     if (!value) c->eflags |= TCW_EFLAGS_ZF;
     if (value & 0x80000000u) c->eflags |= TCW_EFLAGS_SF;
+    if (((0x6996u >> low) & 1u) == 0) c->eflags |= TCW_EFLAGS_PF;
+}
+
+static int condition_true(const struct tcw_cpu *c, unsigned condition)
+{
+    unsigned cf = !!(c->eflags & TCW_EFLAGS_CF);
+    unsigned pf = !!(c->eflags & TCW_EFLAGS_PF);
+    unsigned zf = !!(c->eflags & TCW_EFLAGS_ZF);
+    unsigned sf = !!(c->eflags & TCW_EFLAGS_SF);
+    unsigned of = !!(c->eflags & TCW_EFLAGS_OF);
+    switch (condition & 15u) {
+    case 0: return of;
+    case 1: return !of;
+    case 2: return cf;
+    case 3: return !cf;
+    case 4: return zf;
+    case 5: return !zf;
+    case 6: return cf || zf;
+    case 7: return !cf && !zf;
+    case 8: return sf;
+    case 9: return !sf;
+    case 10: return pf;
+    case 11: return !pf;
+    case 12: return sf != of;
+    case 13: return sf == of;
+    case 14: return zf || (sf != of);
+    default: return !zf && (sf == of);
+    }
 }
 
 static uint32_t add32(struct tcw_cpu *c, uint32_t a, uint32_t b)
@@ -201,13 +232,23 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             if (rc != TCW_CPU_OK) return rc;
         }
         ip += (int32_t)imm;
-    } else if (op == 0xEB || op == 0x74 || op == 0x75) {
+    } else if (op == 0x0F) {
+        uint8_t second;
+        rc = fetch8(memory, &ip, &second);
+        if (rc != TCW_CPU_OK) return rc;
+        if (second < 0x80 || second > 0x8F) return TCW_CPU_E_OPCODE;
+        rc = fetch32(memory, &ip, &imm);
+        if (rc != TCW_CPU_OK) return rc;
+        if (condition_true(cpu, second - 0x80)) ip += (int32_t)imm;
+    } else if (op >= 0x70 && op <= 0x7F) {
         rc = fetch8(memory, &ip, &rel);
         if (rc != TCW_CPU_OK) return rc;
-        if (op == 0xEB ||
-            (op == 0x74 && (cpu->eflags & TCW_EFLAGS_ZF)) ||
-            (op == 0x75 && !(cpu->eflags & TCW_EFLAGS_ZF)))
+        if (condition_true(cpu, op - 0x70))
             ip += (int32_t)(int8_t)rel;
+    } else if (op == 0xEB) {
+        rc = fetch8(memory, &ip, &rel);
+        if (rc != TCW_CPU_OK) return rc;
+        ip += (int32_t)(int8_t)rel;
     } else if (op == 0x05 || op == 0x2D || op == 0x35 || op == 0x3D) {
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
