@@ -31,6 +31,16 @@ int main(void)
         0xF4
     };
     const uint8_t syscall_program[] = { 0xCD, 0x80, 0xF4 };
+    const uint8_t flags_program[] = {
+        0xB8, 0xFF, 0xFF, 0xFF, 0x7F, /* mov eax,0x7fffffff */
+        0x05, 0x01, 0x00, 0x00, 0x00, /* add eax,1: signed overflow */
+        0xB8, 0xFF, 0xFF, 0xFF, 0xFF, /* mov eax,0xffffffff */
+        0x05, 0x01, 0x00, 0x00, 0x00, /* add eax,1: carry and zero */
+        0xBB, 0x00, 0x00, 0x00, 0x00, /* mov ebx,0 */
+        0x43,                         /* inc ebx: preserve carry */
+        0x4B,                         /* dec ebx: preserve carry */
+        0xF4
+    };
     const uint8_t parity_program[] = {
         0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 */
         0x35, 0x00, 0x00, 0x00, 0x00, /* xor eax,0: odd parity */
@@ -70,6 +80,14 @@ int main(void)
     assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
     assert(c.registers[TCW_EBX] == 0);
     assert(c.eflags & TCW_EFLAGS_PF);
+
+    put(&m, 0x1500, flags_program, sizeof(flags_program));
+    tcw_cpu_init(&c, 0x1500);
+    assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == 0);
+    assert(c.registers[TCW_EBX] == 0);
+    assert(c.eflags & TCW_EFLAGS_CF);
+    assert(c.eflags & TCW_EFLAGS_ZF);
 
     put(&m, 0x1200, syscall_program, sizeof(syscall_program));
     tcw_cpu_init(&c, 0x1200);
