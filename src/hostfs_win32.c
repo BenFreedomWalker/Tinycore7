@@ -27,6 +27,7 @@
 #define LINUX_ENOENT 2
 #define LINUX_EINVAL 22
 #define LINUX_EIO 5
+#define LINUX_EAGAIN 11
 #define LINUX_ENOTDIR 20
 #define LINUX_EISDIR 21
 #define LINUX_ENAMETOOLONG 36
@@ -219,6 +220,7 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
             fs->search_states[i] = 0;
             fs->directory_offsets[i] = 0;
             fs->searches[i] = NULL;
+            fs->pipe_read_end[i] = 0;
             fs->status_flags[i] = flags & (LINUX_O_ACCMODE | LINUX_O_APPEND | LINUX_O_NONBLOCK | LINUX_O_LARGEFILE | LINUX_O_DIRECTORY);
             fs->descriptor_flags[i] = (flags & LINUX_O_CLOEXEC) ? 1u : 0u;
             return (int)i + 3;
@@ -277,6 +279,7 @@ static int host_dup(int old_fd, int new_fd, void *context)
     fs->searches[target_slot] = NULL;
     fs->directory_offsets[target_slot] = 0;
     fs->status_flags[target_slot] = fs->status_flags[source_slot];
+    fs->pipe_read_end[target_slot] = fs->pipe_read_end[source_slot];
     fs->descriptor_flags[target_slot] = 0;
     return new_fd;
 }
@@ -291,8 +294,24 @@ static int64_t host_read(int fd, void *buffer, size_t count, void *context)
     else
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
-    if (!ReadFile(h, buffer, request, &amount, NULL))
-        return win_error(GetLastError());
+    if (count == 0) return 0;
+    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
+        (fs->status_flags[fd - 3] & LINUX_O_NONBLOCK) &&
+        GetFileType(h) == FILE_TYPE_PIPE) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL)) {
+            DWORD error = GetLastError();
+            if (error == ERROR_BROKEN_PIPE) return 0;
+            return win_error(error);
+        }
+        if (available == 0) return -LINUX_EAGAIN;
+        if (request > available) request = available;
+    }
+    if (!ReadFile(h, buffer, request, &amount, NULL)) {
+        DWORD error = GetLastError();
+        if (error == ERROR_BROKEN_PIPE) return 0;
+        return win_error(error);
+    }
     return amount;
 }
 
@@ -336,6 +355,7 @@ static int host_close(int fd, void *context)
         fs->directory_flags[slot] = 0;
         fs->directory_paths[slot][0] = '\0';
         fs->status_flags[slot] = 0;
+        fs->pipe_read_end[slot] = 0;
         fs->descriptor_flags[slot] = 0;
     }
     fs->handles[fd - 3] = NULL;
@@ -368,6 +388,7 @@ static int host_pipe(int descriptors[2], void *context)
         fs->searches[slots[i]] = NULL;
         fs->directory_offsets[slots[i]] = 0;
         fs->status_flags[slots[i]] = 0;
+        fs->pipe_read_end[slots[i]] = (unsigned char)(i == 0);
         fs->descriptor_flags[slots[i]] = 0;
     }
     descriptors[0] = (int)slots[0] + 3;
@@ -449,11 +470,13 @@ static int host_fcntl(int fd, uint32_t command, uint32_t argument,
     case 3: /* F_GETFL */
         return (int)fs->status_flags[slot];
     case 4: /* F_SETFL */
-        if (argument & LINUX_O_NONBLOCK)
-            return -LINUX_EINVAL; /* Win32 backend has no nonblocking I/O mode. */
+        if ((argument & LINUX_O_NONBLOCK) &&
+            GetFileType(source) == FILE_TYPE_PIPE &&
+            !fs->pipe_read_end[slot])
+            return -LINUX_EINVAL; /* Nonblocking pipe writes are not emulated. */
         fs->status_flags[slot] =
             (fs->status_flags[slot] & ~mutable_flags) |
-            (argument & LINUX_O_APPEND);
+            (argument & (LINUX_O_APPEND | LINUX_O_NONBLOCK));
         return 0;
     default:
         return -LINUX_EINVAL;
