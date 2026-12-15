@@ -257,6 +257,29 @@ int main(void)
     assert(c.eip == 0x1F00u);
     assert(c.registers[TCW_ESP] == 0x2FFCu);
 
+    {
+        const uint8_t extend_program[] = {
+            0xB8, 0x00, 0x20, 0x00, 0x00, /* mov eax,0x2000 */
+            0x0F, 0xB6, 0x18,             /* movzx ebx,byte [eax] */
+            0x0F, 0xBE, 0x48, 0x01,       /* movsx ecx,byte [eax+1] */
+            0x0F, 0xB7, 0x50, 0x02,       /* movzx edx,word [eax+2] */
+            0x0F, 0xBF, 0x70, 0x04,       /* movsx esi,word [eax+4] */
+            0xB8, 0x00, 0x80, 0x00, 0x00, /* mov eax,0x8000: AH=0x80 */
+            0x0F, 0xB6, 0xFC,             /* movzx edi,ah */
+            0xF4
+        };
+        const uint8_t bytes[] = {0x80, 0xFE, 0x34, 0x12, 0x00, 0x80};
+        assert(tcw_memory_write(&m, 0x2000, bytes, sizeof(bytes)) == TCW_MEMORY_OK);
+        put(&m, 0x1FA0, extend_program, sizeof(extend_program));
+        tcw_cpu_init(&c, 0x1FA0);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EBX] == 0x80u);
+        assert(c.registers[TCW_ECX] == (uint32_t)-2);
+        assert(c.registers[TCW_EDX] == 0x1234u);
+        assert(c.registers[TCW_ESI] == 0xFFFF8000u);
+        assert(c.registers[TCW_EDI] == 0x80u);
+    }
+
     put(&m, 0x1E00, lea_program, sizeof(lea_program));
     tcw_cpu_init(&c, 0x1E00);
     assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
