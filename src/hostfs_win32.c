@@ -192,9 +192,6 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
         creation = (flags & LINUX_O_TRUNC) ? TRUNCATE_EXISTING : OPEN_EXISTING;
 
     attrs = GetFileAttributesA(full);
-    if ((flags & (LINUX_O_CREAT | LINUX_O_EXCL)) ==
-        (LINUX_O_CREAT | LINUX_O_EXCL) && attrs != INVALID_FILE_ATTRIBUTES)
-        return -17; /* EEXIST */
     if ((flags & LINUX_O_DIRECTORY) &&
         (attrs == INVALID_FILE_ATTRIBUTES ||
          !(attrs & FILE_ATTRIBUTE_DIRECTORY)))
@@ -202,6 +199,9 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
                win_error(GetLastError()) : -LINUX_ENOTDIR;
     if (attrs != INVALID_FILE_ATTRIBUTES &&
         (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        if ((flags & (LINUX_O_CREAT | LINUX_O_EXCL)) ==
+            (LINUX_O_CREAT | LINUX_O_EXCL))
+            return -17; /* EEXIST */
         if ((flags & LINUX_O_ACCMODE) != LINUX_O_RDONLY ||
             (flags & (LINUX_O_CREAT | LINUX_O_EXCL | LINUX_O_TRUNC |
                       LINUX_O_APPEND)))
