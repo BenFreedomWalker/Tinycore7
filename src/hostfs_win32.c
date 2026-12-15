@@ -28,6 +28,7 @@
 #define LINUX_EINVAL 22
 #define LINUX_EIO 5
 #define LINUX_EAGAIN 11
+#define LINUX_ESPIPE 29
 #define LINUX_ENOTDIR 20
 #define LINUX_EISDIR 21
 #define LINUX_ENAMETOOLONG 36
@@ -568,6 +569,8 @@ static int host_sync(int fd, void *context)
     HANDLE handle = get_handle(fs, fd);
     if (handle == INVALID_HANDLE_VALUE)
         return -LINUX_EBADF;
+    if (GetFileType(handle) == FILE_TYPE_PIPE)
+        return -LINUX_EINVAL;
     if (!FlushFileBuffers(handle))
         return win_error(GetLastError());
     return 0;
@@ -581,6 +584,7 @@ static int64_t host_seek(int fd, int32_t offset, uint32_t whence,
     LARGE_INTEGER distance, position;
     DWORD method;
     if (h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
+    if (GetFileType(h) == FILE_TYPE_PIPE) return -LINUX_ESPIPE;
     switch (whence) {
     case 0: method = FILE_BEGIN; break;
     case 1: method = FILE_CURRENT; break;
