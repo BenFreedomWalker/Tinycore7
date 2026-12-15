@@ -41,6 +41,16 @@ int main(void)
         0x4B,                         /* dec ebx: preserve carry */
         0xF4
     };
+    const uint8_t logical_program[] = {
+        0xB8, 0xF0, 0x00, 0x00, 0x00, /* mov eax,0xf0 */
+        0x81, 0xC8, 0x0F, 0x00, 0x00, 0x00, /* or eax,0x0f */
+        0x83, 0xE0, 0x7F,             /* and eax,127 */
+        0x83, 0xE8, 0x01,             /* sub eax,1 */
+        0x83, 0xF8, 0x7E,             /* cmp eax,126 */
+        0x75, 0x05,                   /* jnz over mov */
+        0xBB, 0x2A, 0x00, 0x00, 0x00, /* mov ebx,42 */
+        0xF4
+    };
     const uint8_t parity_program[] = {
         0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 */
         0x35, 0x00, 0x00, 0x00, 0x00, /* xor eax,0: odd parity */
@@ -74,6 +84,13 @@ int main(void)
     assert(tcw_memory_read(&m, 0x2000, &value, 4) == TCW_MEMORY_OK);
     assert(value == 0x12345678u);
     assert(c.registers[TCW_ESP] == 0x2FF0);
+
+    put(&m, 0x1600, logical_program, sizeof(logical_program));
+    tcw_cpu_init(&c, 0x1600);
+    assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == 126);
+    assert(c.registers[TCW_EBX] == 42);
+    assert(c.eflags & TCW_EFLAGS_ZF);
 
     put(&m, 0x1400, parity_program, sizeof(parity_program));
     tcw_cpu_init(&c, 0x1400);
