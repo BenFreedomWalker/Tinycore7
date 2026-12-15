@@ -274,7 +274,11 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rc != TCW_CPU_OK) return rc;
     }
 
-    if (op == 0xFC || op == 0xFD) {
+    if (op == 0xF8 || op == 0xF9 || op == 0xF5) {
+        if (op == 0xF8) cpu->eflags &= ~TCW_EFLAGS_CF;
+        else if (op == 0xF9) cpu->eflags |= TCW_EFLAGS_CF;
+        else cpu->eflags ^= TCW_EFLAGS_CF;
+    } else if (op == 0xFC || op == 0xFD) {
         if (op == 0xFC) cpu->eflags &= ~TCW_EFLAGS_DF;
         else cpu->eflags |= TCW_EFLAGS_DF;
     } else if (op == 0xA4 || op == 0xA5 || op == 0xA6 || op == 0xA7 ||
