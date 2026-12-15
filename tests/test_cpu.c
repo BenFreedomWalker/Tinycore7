@@ -489,6 +489,24 @@ int main(void)
     }
 
     {
+        const uint8_t xchg_program[] = {
+            0xB8, 0x11, 0x22, 0x33, 0x44, /* mov eax,0x44332211 */
+            0xB9, 0x00, 0x20, 0x00, 0x00, /* mov ecx,0x2000 */
+            0x87, 0x01,                   /* xchg [ecx],eax */
+            0x86, 0x21,                   /* xchg [ecx],ah */
+            0xF4
+        };
+        uint32_t memory_value = 0;
+        assert(tcw_memory_write(&m, 0x2000, &(uint32_t){0x12345678u}, 4) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, xchg_program, sizeof(xchg_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0x12341178u);
+        assert(tcw_memory_read(&m, 0x2000, &memory_value, 4) == TCW_MEMORY_OK);
+        assert(memory_value == 0x44332256u);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
