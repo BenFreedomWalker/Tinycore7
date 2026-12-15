@@ -542,6 +542,38 @@ int main(void)
     }
 
     {
+        const uint8_t immediate_push_program[] = {
+            0x68, 0x78, 0x56, 0x34, 0x12, /* push 0x12345678 */
+            0x6A, 0xFE,                   /* push -2 */
+            0x5B,                         /* pop ebx */
+            0x5A,                         /* pop edx */
+            0xF4
+        };
+        put(&m, 0x1FE0, immediate_push_program, sizeof(immediate_push_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        c.registers[TCW_ESP] = 0x2FF0;
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EBX] == 0xFFFFFFFEu);
+        assert(c.registers[TCW_EDX] == 0x12345678u);
+        assert(c.registers[TCW_ESP] == 0x2FF0u);
+    }
+
+    {
+        const uint8_t accumulator_xchg_program[] = {
+            0xB8, 0x11, 0x22, 0x33, 0x44, /* mov eax,0x44332211 */
+            0xB9, 0x55, 0x66, 0x77, 0x88, /* mov ecx,0x88776655 */
+            0x91,                         /* xchg eax,ecx */
+            0x90,                         /* nop */
+            0xF4
+        };
+        put(&m, 0x1FE0, accumulator_xchg_program, sizeof(accumulator_xchg_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EAX] == 0x88776655u);
+        assert(c.registers[TCW_ECX] == 0x44332211u);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
