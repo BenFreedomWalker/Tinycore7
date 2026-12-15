@@ -26,6 +26,7 @@ enum {
 #define TCW_EFLAGS_ZF 0x00000040u
 #define TCW_EFLAGS_SF 0x00000080u
 #define TCW_EFLAGS_OF 0x00000800u
+#define TCW_EFLAGS_DF 0x00000400u
 
 struct tcw_cpu {
     uint32_t registers[TCW_CPU_REGISTER_COUNT];
@@ -38,7 +39,7 @@ struct tcw_cpu {
 void tcw_cpu_init(struct tcw_cpu *cpu, uint32_t entry);
 
 /* Supports a 32-bit integer subset: register/memory MOV (byte and dword), byte-immediate MOV, moffs MOV, MOVZX/MOVSX, PUSH, and POP, LEA, stack,
- * LEAVE, RET-immediate, direct/indirect calls and jumps, arithmetic,
+ * LEAVE, RET-immediate, direct/indirect calls and jumps, repeated MOVS/STOS/LODS, DF control, arithmetic,
  * logical operations,
  * immediate groups 69/6B/81/83, F7 TEST/MUL/IMUL/DIV/IDIV, signed IMUL,
  * 32-bit shifts, and all short/near Jcc conditions, and SETcc. int 0x80 advances EIP
