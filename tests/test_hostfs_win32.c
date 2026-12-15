@@ -57,7 +57,7 @@ int main(void)
     CHECK(host.open("/exclusive", O_DIRECTORY, 0, host.context) == -20);
     CHECK(host.open("/existing-dir", O_WRONLY, 0, host.context) == -13);
     CHECK(host.chdir("/existing-dir", host.context) == 0);
-    CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 15);
+    CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 14);
     CHECK(strcmp(cwd, "/existing-dir") == 0);
     fd = host.open("relative-file", O_CREAT | O_EXCL | O_WRONLY, 0600,
                    host.context);
