@@ -9,11 +9,11 @@
 #define O_EXCL   0x80u
 #define O_NONBLOCK 0x800u
 
-#define CHECK(expression) do { \\
-    if (!(expression)) { \\
-        fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #expression); \\
-        exit(1); \\
-    } \\
+#define CHECK(expression) do { \
+    if (!(expression)) { \
+        fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expression); \
+        exit(1); \
+    } \
 } while (0)
 
 int main(void)
