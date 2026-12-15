@@ -356,6 +356,26 @@ int main(void)
     }
 
     {
+        const uint8_t rep_movsd_program[] = {
+            0xBE, 0x00, 0x20, 0x00, 0x00, /* mov esi,0x2000 */
+            0xBF, 0x20, 0x20, 0x00, 0x00, /* mov edi,0x2020 */
+            0xB9, 0x02, 0x00, 0x00, 0x00, /* mov ecx,2 */
+            0xF3, 0xA5,                   /* rep movsd */
+            0xF4
+        };
+        const uint32_t source[] = {0x12345678u, 0x90ABCDEFu};
+        uint32_t copied[2] = {0, 0};
+        assert(tcw_memory_write(&m, 0x2000, source, sizeof(source)) == TCW_MEMORY_OK);
+        put(&m, 0x1FE0, rep_movsd_program, sizeof(rep_movsd_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ESI] == 0x2008u);
+        assert(c.registers[TCW_EDI] == 0x2028u);
+        assert(tcw_memory_read(&m, 0x2020, copied, sizeof(copied)) == TCW_MEMORY_OK);
+        assert(copied[0] == source[0] && copied[1] == source[1]);
+    }
+
+    {
         const uint8_t rep_stosd_program[] = {
             0xB8, 0xDD, 0xCC, 0xBB, 0xAA, /* mov eax,0xaabbccdd */
             0xBF, 0x20, 0x20, 0x00, 0x00, /* mov edi,0x2020 */
