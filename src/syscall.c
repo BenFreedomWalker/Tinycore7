@@ -621,6 +621,74 @@ static int32_t guest_getdents64(struct tcw_memory *memory, int fd,
     return (int32_t)amount;
 }
 
+static int32_t guest_getdents(struct tcw_memory *memory, int fd,
+                               uint32_t address, uint32_t count,
+                               const struct tcw_syscall_host *host)
+{
+    unsigned char input[TCW_IO_CHUNK];
+    unsigned char output[TCW_IO_CHUNK];
+    size_t input_offset = 0, output_size = 0, request;
+    int64_t amount;
+
+    if (!host || !host->getdents64)
+        return -LINUX_ENOSYS;
+    if (count == 0)
+        return 0;
+    request = count < sizeof(input) ? count : sizeof(input);
+    amount = host->getdents64(fd, input, request, host->context);
+    if (amount < 0)
+        return amount < INT32_MIN ? -LINUX_EIO : (int32_t)amount;
+    if ((uint64_t)amount > request)
+        return -LINUX_EIO;
+
+    while (input_offset < (size_t)amount) {
+        uint16_t input_record_size;
+        uint32_t inode, offset;
+        size_t name_length, output_record_size, i;
+        unsigned char *record = input + input_offset;
+        unsigned char *name = record + 19;
+
+        if ((size_t)amount - input_offset < 19)
+            return -LINUX_EIO;
+        memcpy(&input_record_size, record + 16, sizeof(input_record_size));
+        if (input_record_size < 20 ||
+            input_record_size > (size_t)amount - input_offset)
+            return -LINUX_EIO;
+        for (name_length = 0; name_length < input_record_size - 19;
+             ++name_length)
+            if (name[name_length] == '\0')
+                break;
+        if (name_length == input_record_size - 19)
+            return -LINUX_EIO;
+
+        output_record_size = (10u + name_length + 1u + 1u + 3u) & ~(size_t)3u;
+        if (output_record_size > sizeof(output) - output_size ||
+            output_record_size > count - output_size)
+            return output_size ? (int32_t)output_size : -LINUX_EINVAL;
+
+        memcpy(&inode, record, sizeof(inode));
+        memcpy(&offset, record + 8, sizeof(offset));
+        memcpy(output + output_size, &inode, sizeof(inode));
+        memcpy(output + output_size + 4, &offset, sizeof(offset));
+        {
+            uint16_t reclen = (uint16_t)output_record_size;
+            memcpy(output + output_size + 8, &reclen, sizeof(reclen));
+        }
+        memcpy(output + output_size + 10, name, name_length + 1);
+        output[output_size + output_record_size - 1] = record[18];
+        for (i = 10 + name_length + 1;
+             i + 1 < output_record_size; ++i)
+            output[output_size + i] = 0;
+        output_size += output_record_size;
+        input_offset += input_record_size;
+    }
+
+    if (output_size && tcw_memory_write(memory, address, output, output_size) !=
+                       TCW_MEMORY_OK)
+        return -LINUX_EFAULT;
+    return (int32_t)output_size;
+}
+
 static int32_t guest_stat64(struct tcw_memory *memory, uint32_t path_address,
                             uint32_t buffer_address,
                             const struct tcw_syscall_host *host)
@@ -812,6 +880,11 @@ int tcw_syscall_dispatch(struct tcw_cpu *cpu, struct tcw_memory *memory,
     case 183: /* getcwd */
         result = guest_getcwd(memory, cpu->registers[TCW_EBX],
                               cpu->registers[TCW_ECX], host);
+        break;
+    case 141: /* getdents (legacy i386 dirent layout) */
+        result = guest_getdents(memory, (int)cpu->registers[TCW_EBX],
+                                cpu->registers[TCW_ECX],
+                                cpu->registers[TCW_EDX], host);
         break;
     case 220: /* getdents64 */
         result = guest_getdents64(memory, (int)cpu->registers[TCW_EBX],
