@@ -59,6 +59,16 @@ int main(void)
         0xC1, 0xF8, 0x01,             /* sar eax,1 */
         0xF4
     };
+    const uint8_t imul_program[] = {
+        0xB8, 0xF9, 0xFF, 0xFF, 0xFF, /* mov eax,-7 */
+        0xBB, 0x06, 0x00, 0x00, 0x00, /* mov ebx,6 */
+        0x0F, 0xAF, 0xC3,             /* imul eax,ebx: -42 */
+        0x6B, 0xC8, 0x03,             /* imul ecx,eax,3: -126 */
+        0x69, 0xD1, 0x00, 0x01, 0x00, 0x00, /* imul edx,ecx,256 */
+        0xBE, 0x00, 0x00, 0x00, 0x40, /* mov esi,0x40000000 */
+        0x6B, 0xF6, 0x04,             /* imul esi,esi,4: overflow */
+        0xF4
+    };
     const uint8_t parity_program[] = {
         0xB8, 0x01, 0x00, 0x00, 0x00, /* mov eax,1 */
         0x35, 0x00, 0x00, 0x00, 0x00, /* xor eax,0: odd parity */
@@ -104,6 +114,16 @@ int main(void)
     tcw_cpu_init(&c, 0x1700);
     assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
     assert(c.registers[TCW_EAX] == 0xC0000000u);
+
+    put(&m, 0x1900, imul_program, sizeof(imul_program));
+    tcw_cpu_init(&c, 0x1900);
+    assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EAX] == (uint32_t)-42);
+    assert(c.registers[TCW_ECX] == (uint32_t)-126);
+    assert(c.registers[TCW_EDX] == (uint32_t)-32256);
+    assert(c.registers[TCW_ESI] == 0);
+    assert(c.eflags & TCW_EFLAGS_CF);
+    assert(c.eflags & TCW_EFLAGS_OF);
 
     put(&m, 0x1400, parity_program, sizeof(parity_program));
     tcw_cpu_init(&c, 0x1400);
