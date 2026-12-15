@@ -596,6 +596,27 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* Legacy getdents converts the host dirent64 entry to i386 dirent. */
+    cpu.registers[TCW_EAX] = 141;
+    cpu.registers[TCW_EBX] = 8;
+    cpu.registers[TCW_ECX] = 0x1740;
+    cpu.registers[TCW_EDX] = 64;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert(cpu.registers[TCW_EAX] == 20);
+    {
+        unsigned char dirent[20];
+        uint16_t reclen;
+        assert(tcw_memory_read(&memory, 0x1740, dirent, sizeof(dirent)) ==
+               TCW_MEMORY_OK);
+        memcpy(&reclen, dirent + 8, sizeof(reclen));
+        assert(reclen == 20);
+        assert(strcmp((const char *)dirent + 10, "entry") == 0);
+        assert(dirent[19] == 8);
+    }
+    cpu.registers[TCW_ECX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
     /* access checks a guest pathname and forwards Linux mode bits. */
     cpu.registers[TCW_EAX] = 33;
     cpu.registers[TCW_EBX] = 0x1500;
