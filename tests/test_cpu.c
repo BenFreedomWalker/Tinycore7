@@ -83,6 +83,17 @@ int main(void)
         0xF7, 0xEB,                   /* imul ebx: overflow */
         0xF4
     };
+    const uint8_t frame_program[] = {
+        0xBD, 0xE0, 0x2F, 0x00, 0x00, /* mov ebp,0x2fe0 */
+        0xC7, 0x45, 0x00, 0x78, 0x56, 0x34, 0x12, /* mov [ebp],0x12345678 */
+        0xC9,                         /* leave */
+        0xF4
+    };
+    const uint8_t ret_imm_program[] = {
+        0xBC, 0xF0, 0x2F, 0x00, 0x00, /* mov esp,0x2ff0 */
+        0xC7, 0x04, 0x24, 0x00, 0x1F, 0x00, 0x00, /* mov [esp],0x1f00 */
+        0xC2, 0x08, 0x00              /* ret 8 */
+    };
     const uint8_t lea_program[] = {
         0xB8, 0x00, 0x20, 0x00, 0x00, /* mov eax,0x2000 */
         0xBB, 0x10, 0x00, 0x00, 0x00, /* mov ebx,16 */
@@ -163,6 +174,21 @@ int main(void)
     assert(c.registers[TCW_EDX] == 1);
     assert(c.eflags & TCW_EFLAGS_CF);
     assert(c.eflags & TCW_EFLAGS_OF);
+
+    put(&m, 0x1F00, frame_program, sizeof(frame_program));
+    tcw_cpu_init(&c, 0x1F00);
+    c.registers[TCW_ESP] = 0x2FF0;
+    assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+    assert(c.registers[TCW_EBP] == 0x12345678u);
+    assert(c.registers[TCW_ESP] == 0x2FE4u);
+
+    put(&m, 0x1F80, ret_imm_program, sizeof(ret_imm_program));
+    tcw_cpu_init(&c, 0x1F80);
+    assert(tcw_cpu_step(&c, &m) == TCW_CPU_OK);
+    assert(tcw_cpu_step(&c, &m) == TCW_CPU_OK);
+    assert(tcw_cpu_step(&c, &m) == TCW_CPU_OK);
+    assert(c.eip == 0x1F00u);
+    assert(c.registers[TCW_ESP] == 0x2FFCu);
 
     put(&m, 0x1E00, lea_program, sizeof(lea_program));
     tcw_cpu_init(&c, 0x1E00);
