@@ -446,26 +446,6 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             rc = write_byte_operand(cpu, writable, &regop, byte_value);
         }
         if (rc != TCW_CPU_OK) return rc;
-    } else if (op == 0x88 || op == 0x8A) {
-        uint8_t byte_value;
-        struct operand regop;
-        rc = fetch8(memory, &ip, &modrm);
-        if (rc != TCW_CPU_OK) return rc;
-        regop.is_register = 1;
-        regop.reg = (modrm >> 3) & 7u;
-        regop.address = 0;
-        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
-        if (rc != TCW_CPU_OK) return rc;
-        if (op == 0x88) {
-            rc = read_byte_operand(cpu, memory, &regop, &byte_value);
-            if (rc != TCW_CPU_OK) return rc;
-            rc = write_byte_operand(cpu, writable, &rmop, byte_value);
-        } else {
-            rc = read_byte_operand(cpu, memory, &rmop, &byte_value);
-            if (rc != TCW_CPU_OK) return rc;
-            rc = write_byte_operand(cpu, writable, &regop, byte_value);
-        }
-        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0x89 || op == 0x8B || op == 0x01 || op == 0x03 ||
                op == 0x29 || op == 0x2B || op == 0x31 || op == 0x33 ||
                op == 0x39 || op == 0x3B || op == 0x85) {
