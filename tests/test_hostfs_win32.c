@@ -49,6 +49,16 @@ int main(void)
     CHECK(host.mkdir("/existing-dir", 0700, host.context) == -17);
     CHECK(host.unlink("/existing-dir", host.context) == -21);
     CHECK(host.rmdir("/exclusive", host.context) == -20);
+    CHECK(host.unlink("/missing", host.context) == -2);
+    CHECK(host.rmdir("/missing", host.context) == -2);
+    CHECK(host.mkdir("/nonempty-dir", 0700, host.context) == 0);
+    fd = host.open("/nonempty-dir/child", O_CREAT | O_EXCL | O_WRONLY,
+                   0600, host.context);
+    CHECK(fd >= 3);
+    CHECK(host.close(fd, host.context) == 0);
+    CHECK(host.rmdir("/nonempty-dir", host.context) == -39);
+    CHECK(host.unlink("/nonempty-dir/child", host.context) == 0);
+    CHECK(host.rmdir("/nonempty-dir", host.context) == 0);
 
     append_fd = host.open("/append", O_CREAT | O_EXCL | O_WRONLY,
                            0600, host.context);
