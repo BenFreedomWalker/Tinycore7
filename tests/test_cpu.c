@@ -364,7 +364,7 @@ int main(void)
             0xF4
         };
         uint32_t first = 0, second = 0;
-        put(&m, 0x1FF0, rep_stosd_program, sizeof(rep_stosd_program));
+        put(&m, 0x1FE0, rep_stosd_program, sizeof(rep_stosd_program));
         tcw_cpu_init(&c, 0x1FF0);
         assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
         assert(c.registers[TCW_EDI] == 0x2028u);
