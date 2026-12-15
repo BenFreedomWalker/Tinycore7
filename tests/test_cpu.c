@@ -319,6 +319,22 @@ int main(void)
     }
 
     {
+        const uint8_t mov_dword_immediate[] = {
+            0xC7, 0xC3, 0x78, 0x56, 0x34, 0x12, /* mov ebx,0x12345678 */
+            0xB9, 0x00, 0x20, 0x00, 0x00,       /* mov ecx,0x2000 */
+            0xC7, 0x01, 0xEF, 0xCD, 0xAB, 0x90, /* mov [ecx],0x90abcdef */
+            0xF4
+        };
+        uint32_t memory_value = 0;
+        put(&m, 0x1FC8, mov_dword_immediate, sizeof(mov_dword_immediate));
+        tcw_cpu_init(&c, 0x1FC8);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_EBX] == 0x12345678u);
+        assert(tcw_memory_read(&m, 0x2000, &memory_value, 4) == TCW_MEMORY_OK);
+        assert(memory_value == 0x90ABCDEFu);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
