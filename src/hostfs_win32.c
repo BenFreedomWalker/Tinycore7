@@ -295,21 +295,11 @@ static int64_t host_read(int fd, void *buffer, size_t count, void *context)
         h = get_handle(fs, fd);
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (count == 0) return 0;
-    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
-        (fs->status_flags[fd - 3] & LINUX_O_NONBLOCK) &&
-        GetFileType(h) == FILE_TYPE_PIPE) {
-        DWORD available = 0;
-        if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL)) {
-            DWORD error = GetLastError();
-            if (error == ERROR_BROKEN_PIPE) return 0;
-            return win_error(error);
-        }
-        if (available == 0) return -LINUX_EAGAIN;
-        if (request > available) request = available;
-    }
     if (!ReadFile(h, buffer, request, &amount, NULL)) {
         DWORD error = GetLastError();
         if (error == ERROR_BROKEN_PIPE) return 0;
+        if (error == ERROR_NO_DATA || error == ERROR_PIPE_LISTENING)
+            return -LINUX_EAGAIN;
         return win_error(error);
     }
     return amount;
@@ -335,8 +325,13 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
         if (!SetFilePointerEx(h, end, &position, FILE_END))
             return win_error(GetLastError());
     }
-    if (!WriteFile(h, buffer, request, &amount, NULL))
-        return win_error(GetLastError());
+    if (!WriteFile(h, buffer, request, &amount, NULL)) {
+        DWORD error = GetLastError();
+        if (error == ERROR_NO_DATA || error == ERROR_PIPE_LISTENING)
+            return -LINUX_EAGAIN;
+        if (error == ERROR_BROKEN_PIPE) return -32; /* EPIPE */
+        return win_error(error);
+    }
     return amount;
 }
 
@@ -367,6 +362,9 @@ static int host_pipe(int descriptors[2], void *context)
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
     SECURITY_ATTRIBUTES security;
     HANDLE read_handle, write_handle;
+    char pipe_name[96];
+    static LONG pipe_serial;
+    LONG serial;
     size_t slots[2], found = 0, i;
     security.nLength = sizeof(security);
     security.lpSecurityDescriptor = NULL;
@@ -377,8 +375,32 @@ static int host_pipe(int descriptors[2], void *context)
     }
     if (found != 2)
         return -LINUX_EMFILE;
-    if (!CreatePipe(&read_handle, &write_handle, &security, 0))
+    serial = InterlockedIncrement(&pipe_serial);
+    if (snprintf(pipe_name, sizeof(pipe_name),
+                 "\\\\\\\\.\\pipe\\tinycore7-%lu-%ld",
+                 (unsigned long)GetCurrentProcessId(), (long)serial) >=
+        (int)sizeof(pipe_name))
+        return -LINUX_EIO;
+    read_handle = CreateNamedPipeA(
+        pipe_name, PIPE_ACCESS_INBOUND,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+        1, 65536, 65536, 0, &security);
+    if (read_handle == INVALID_HANDLE_VALUE)
         return win_error(GetLastError());
+    write_handle = CreateFileA(pipe_name, GENERIC_WRITE, 0, &security,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (write_handle == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        CloseHandle(read_handle);
+        return win_error(error);
+    }
+    if (!ConnectNamedPipe(read_handle, NULL) &&
+        GetLastError() != ERROR_PIPE_CONNECTED) {
+        DWORD error = GetLastError();
+        CloseHandle(write_handle);
+        CloseHandle(read_handle);
+        return win_error(error);
+    }
     fs->handles[slots[0]] = read_handle;
     fs->handles[slots[1]] = write_handle;
     for (i = 0; i < 2; ++i) {
@@ -470,10 +492,12 @@ static int host_fcntl(int fd, uint32_t command, uint32_t argument,
     case 3: /* F_GETFL */
         return (int)fs->status_flags[slot];
     case 4: /* F_SETFL */
-        if ((argument & LINUX_O_NONBLOCK) &&
-            GetFileType(source) == FILE_TYPE_PIPE &&
-            !fs->pipe_read_end[slot])
-            return -LINUX_EINVAL; /* Nonblocking pipe writes are not emulated. */
+        if (GetFileType(source) == FILE_TYPE_PIPE) {
+            DWORD mode = (argument & LINUX_O_NONBLOCK) ?
+                         PIPE_NOWAIT : PIPE_WAIT;
+            if (!SetNamedPipeHandleState(source, &mode, NULL, NULL))
+                return win_error(GetLastError());
+        }
         fs->status_flags[slot] =
             (fs->status_flags[slot] & ~mutable_flags) |
             (argument & (LINUX_O_APPEND | LINUX_O_NONBLOCK));
