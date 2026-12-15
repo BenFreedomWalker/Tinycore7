@@ -528,6 +528,20 @@ int main(void)
     }
 
     {
+        const uint8_t carry_control_program[] = {
+            0xF9, /* stc */
+            0xF5, /* cmc */
+            0xF5, /* cmc */
+            0xF8, /* clc */
+            0xF4
+        };
+        put(&m, 0x1FE0, carry_control_program, sizeof(carry_control_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(!(c.eflags & TCW_EFLAGS_CF));
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
