@@ -664,6 +664,23 @@ int main(void)
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -14);
 
+    /* times writes the four-field i386 tms structure. */
+    cpu.registers[TCW_EAX] = 43;
+    cpu.registers[TCW_EBX] = 0x1A50;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    {
+        uint32_t times_values[4] = {1, 1, 1, 1};
+        assert(tcw_memory_read(&memory, 0x1A50, times_values,
+                               sizeof(times_values)) == TCW_MEMORY_OK);
+        assert(times_values[1] == 0 && times_values[2] == 0 &&
+               times_values[3] == 0);
+        assert((int32_t)cpu.registers[TCW_EAX] >= 0);
+        assert(times_values[0] == cpu.registers[TCW_EAX]);
+    }
+    cpu.registers[TCW_EBX] = 0x9000;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -14);
+
     /* getrusage returns the fixed 72-byte i386 structure for self/children/thread. */
     cpu.registers[TCW_EAX] = 77;
     cpu.registers[TCW_EBX] = 0;
