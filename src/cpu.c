@@ -473,6 +473,16 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (product != (int64_t)(int32_t)result)
             cpu->eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_OF;
         cpu->registers[reg] = result;
+    } else if (op == 0xFF) {
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        if (((modrm >> 3) & 7u) != 6u) return TCW_CPU_E_OPCODE;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = read_operand(cpu, memory, &rmop, &a);
+        if (rc != TCW_CPU_OK) return rc;
+        rc = push32(cpu, writable, a);
+        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0xF7) {
         uint64_t unsigned_product;
         int64_t signed_product;
