@@ -59,6 +59,11 @@ int main(void)
     CHECK(host.chdir("/existing-dir", host.context) == 0);
     CHECK(host.getcwd(cwd, sizeof(cwd), host.context) == 14);
     CHECK(strcmp(cwd, "/existing-dir") == 0);
+    CHECK(host.getcwd(cwd, 2, host.context) == -34);
+    CHECK(host.chdir("/exclusive", host.context) == -20);
+    fd = host.open("../exclusive", 0, 0, host.context);
+    CHECK(fd >= 3);
+    CHECK(host.close(fd, host.context) == 0);
     fd = host.open("relative-file", O_CREAT | O_EXCL | O_WRONLY, 0600,
                    host.context);
     CHECK(fd >= 3);
