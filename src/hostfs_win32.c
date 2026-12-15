@@ -571,7 +571,7 @@ static int host_sync(int fd, void *context)
         return -LINUX_EBADF;
     if (GetFileType(handle) == FILE_TYPE_PIPE)
         return -LINUX_EINVAL;
-    if (fs->status_flags[fd - 3] == LINUX_O_RDONLY)
+    if ((fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_RDONLY)
         return -LINUX_EBADF;
     if (!FlushFileBuffers(handle))
         return win_error(GetLastError());
