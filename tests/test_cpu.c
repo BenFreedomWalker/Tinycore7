@@ -207,6 +207,25 @@ int main(void)
     assert(c.registers[TCW_ECX] == 0x89ABCDEFu);
     assert(c.registers[TCW_ESP] == 0x2FF0u);
 
+    {
+        const uint8_t pop_rm_program[] = {
+            0xB8, 0x00, 0x20, 0x00, 0x00, /* mov eax,0x2000 */
+            0x68, 0xEF, 0xCD, 0xAB, 0x89, /* push 0x89abcdef */
+            0x8F, 0x00,                   /* pop dword [eax] */
+            0x68, 0x78, 0x56, 0x34, 0x12, /* push 0x12345678 */
+            0x8F, 0xC1,                   /* pop ecx */
+            0xF4
+        };
+        put(&m, 0x1F40, pop_rm_program, sizeof(pop_rm_program));
+        tcw_cpu_init(&c, 0x1F40);
+        c.registers[TCW_ESP] = 0x2FF0;
+        assert(tcw_cpu_run(&c, &m, 16) == TCW_CPU_HALTED);
+        assert(tcw_memory_read(&m, 0x2000, &value, 4) == TCW_MEMORY_OK);
+        assert(value == 0x89ABCDEFu);
+        assert(c.registers[TCW_ECX] == 0x12345678u);
+        assert(c.registers[TCW_ESP] == 0x2FF0u);
+    }
+
     put(&m, 0x1F00, frame_program, sizeof(frame_program));
     tcw_cpu_init(&c, 0x1F00);
     c.registers[TCW_ESP] = 0x2FF0;
