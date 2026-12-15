@@ -507,6 +507,27 @@ int main(void)
     }
 
     {
+        const uint8_t flags_stack_program[] = {
+            0xB8, 0x00, 0x00, 0x00, 0x00, /* mov eax,0 */
+            0x2D, 0x01, 0x00, 0x00, 0x00, /* sub eax,1: CF=1 */
+            0xFD,                         /* std */
+            0x9C,                         /* pushfd */
+            0xFC,                         /* cld */
+            0x3D, 0x00, 0x00, 0x00, 0x00, /* cmp eax,0: clear CF/DF */
+            0x9D,                         /* popfd */
+            0xF4
+        };
+        put(&m, 0x1FE0, flags_stack_program, sizeof(flags_stack_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        c.registers[TCW_ESP] = 0x2FF0;
+        assert(tcw_cpu_run(&c, &m, 32) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ESP] == 0x2FF0u);
+        assert(c.eflags & TCW_EFLAGS_CF);
+        assert(c.eflags & TCW_EFLAGS_DF);
+        assert(c.eflags & TCW_EFLAGS_SF);
+    }
+
+    {
         const uint8_t setcc_program[] = {
             0xB8, 0x05, 0x00, 0x00, 0x00, /* mov eax,5 */
             0x83, 0xF8, 0x05,             /* cmp eax,5 */
