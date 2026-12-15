@@ -367,8 +367,8 @@ static int host_truncate(int fd, uint32_t length, void *context)
     LARGE_INTEGER current, target;
     if (handle == INVALID_HANDLE_VALUE)
         return -LINUX_EBADF;
-    if (!SetFilePointerEx(handle, target = (LARGE_INTEGER){0},
-                          &current, FILE_CURRENT))
+    target.QuadPart = 0;
+    if (!SetFilePointerEx(handle, target, &current, FILE_CURRENT))
         return win_error(GetLastError());
     target.QuadPart = (LONGLONG)length;
     if (!SetFilePointerEx(handle, target, NULL, FILE_BEGIN))
