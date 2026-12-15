@@ -366,6 +366,49 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             rc = write_operand(cpu, writable, &rmop, result);
             if (rc != TCW_CPU_OK) return rc;
         }
+    } else if (op == 0xC1 || op == 0xD1 || op == 0xD3) {
+        unsigned count, kind;
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        kind = (modrm >> 3) & 7u;
+        if (kind != 4 && kind != 5 && kind != 6 && kind != 7)
+            return TCW_CPU_E_OPCODE;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        if (op == 0xC1) {
+            rc = fetch8(memory, &ip, &rel);
+            if (rc != TCW_CPU_OK) return rc;
+            count = rel & 31u;
+        } else if (op == 0xD1) count = 1;
+        else count = cpu->registers[TCW_ECX] & 31u;
+        rc = read_operand(cpu, memory, &rmop, &a);
+        if (rc != TCW_CPU_OK) return rc;
+        if (count) {
+            uint32_t carry;
+            uint32_t old_msb = a >> 31;
+            if (kind == 4 || kind == 6) {
+                carry = (a >> (32u - count)) & 1u;
+                result = a << count;
+            } else if (kind == 5) {
+                carry = (a >> (count - 1u)) & 1u;
+                result = a >> count;
+            } else {
+                carry = (a >> (count - 1u)) & 1u;
+                result = a >> count;
+                if (old_msb) result |= 0xFFFFFFFFu << (32u - count);
+            }
+            cpu->eflags &= ~TCW_EFLAGS_CF;
+            if (carry) cpu->eflags |= TCW_EFLAGS_CF;
+            set_sz(cpu, result);
+            if (count == 1) {
+                cpu->eflags &= ~TCW_EFLAGS_OF;
+                if ((kind == 4 || kind == 6) ? (((result >> 31) ^ carry) != 0) :
+                    (kind == 5 ? old_msb != 0 : 0))
+                    cpu->eflags |= TCW_EFLAGS_OF;
+            }
+            rc = write_operand(cpu, writable, &rmop, result);
+            if (rc != TCW_CPU_OK) return rc;
+        }
     } else if (op == 0xC7) {
         rc = fetch8(memory, &ip, &modrm);
         if (rc != TCW_CPU_OK) return rc;
