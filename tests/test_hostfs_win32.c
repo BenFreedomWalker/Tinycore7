@@ -22,7 +22,7 @@ int main(void)
     struct tcw_syscall_host host;
     char temp_path[MAX_PATH], root[MAX_PATH], file_path[MAX_PATH];
     char data[8] = {0};
-    int fd, duplicate, pipefd[2];
+    int fd, duplicate, append_fd, pipefd[2];
 
     CHECK(GetTempPathA(MAX_PATH, temp_path) != 0);
     CHECK(GetTempFileNameA(temp_path, "tcw", 0, root) != 0);
@@ -45,6 +45,22 @@ int main(void)
     CHECK(host.open("/existing-dir", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
 
+    append_fd = host.open("/append", O_CREAT | O_EXCL | O_WRONLY,
+                           0600, host.context);
+    CHECK(append_fd >= 3);
+    CHECK(host.write(append_fd, "abc", 3, host.context) == 3);
+    CHECK(host.seek(append_fd, 0, 0, host.context) == 0);
+    CHECK(host.fcntl(append_fd, 4, 0x400u, host.context) == 0);
+    CHECK(host.seek(append_fd, 0, 0, host.context) == 0);
+    CHECK(host.write(append_fd, "Z", 1, host.context) == 1);
+    CHECK(host.close(append_fd, host.context) == 0);
+    append_fd = host.open("/append", 0, 0, host.context);
+    CHECK(append_fd >= 3);
+    memset(data, 0, sizeof(data));
+    CHECK(host.read(append_fd, data, sizeof(data), host.context) == 4);
+    CHECK(memcmp(data, "abcZ", 4) == 0);
+    CHECK(host.close(append_fd, host.context) == 0);
+
     CHECK(host.pipe(pipefd, host.context) == 0);
     CHECK(pipefd[0] >= 3 && pipefd[1] >= 3);
     CHECK(host.fcntl(pipefd[0], 4, O_NONBLOCK, host.context) == 0);
@@ -64,6 +80,9 @@ int main(void)
 
     tcw_hostfs_win32_destroy(&fs);
     CHECK(snprintf(file_path, sizeof(file_path), "%s\\exclusive", root) <
+           (int)sizeof(file_path));
+    CHECK(DeleteFileA(file_path));
+    CHECK(snprintf(file_path, sizeof(file_path), "%s\\append", root) <
            (int)sizeof(file_path));
     CHECK(DeleteFileA(file_path));
     CHECK(snprintf(file_path, sizeof(file_path), "%s\\existing-dir", root) <
