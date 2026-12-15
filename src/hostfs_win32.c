@@ -219,6 +219,8 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
             fs->search_states[i] = 0;
             fs->directory_offsets[i] = 0;
             fs->searches[i] = NULL;
+            fs->status_flags[i] = flags & (LINUX_O_ACCMODE | LINUX_O_APPEND | LINUX_O_NONBLOCK | LINUX_O_LARGEFILE | LINUX_O_DIRECTORY);
+            fs->descriptor_flags[i] = (flags & LINUX_O_CLOEXEC) ? 1u : 0u;
             return (int)i + 3;
         }
     CloseHandle(handle);
@@ -274,6 +276,8 @@ static int host_dup(int old_fd, int new_fd, void *context)
     fs->search_states[target_slot] = 0;
     fs->searches[target_slot] = NULL;
     fs->directory_offsets[target_slot] = 0;
+    fs->status_flags[target_slot] = fs->status_flags[source_slot];
+    fs->descriptor_flags[target_slot] = 0;
     return new_fd;
 }
 
@@ -324,6 +328,8 @@ static int host_close(int fd, void *context)
         fs->search_states[slot] = 0;
         fs->directory_flags[slot] = 0;
         fs->directory_paths[slot][0] = '\0';
+        fs->status_flags[slot] = 0;
+        fs->descriptor_flags[slot] = 0;
     }
     fs->handles[fd - 3] = NULL;
     return CloseHandle(h) ? 0 : -LINUX_EIO;
@@ -354,6 +360,8 @@ static int host_pipe(int descriptors[2], void *context)
         fs->search_states[slots[i]] = 0;
         fs->searches[slots[i]] = NULL;
         fs->directory_offsets[slots[i]] = 0;
+        fs->status_flags[slots[i]] = 0;
+        fs->descriptor_flags[slots[i]] = 0;
     }
     descriptors[0] = (int)slots[0] + 3;
     descriptors[1] = (int)slots[1] + 3;
@@ -388,6 +396,61 @@ static int host_truncate(int fd, uint32_t length, void *context)
     if (!SetFilePointerEx(handle, current, NULL, FILE_BEGIN))
         return win_error(GetLastError());
     return 0;
+}
+
+static int host_fcntl(int fd, uint32_t command, uint32_t argument,
+                      void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    HANDLE source;
+    size_t slot, target;
+    uint32_t mutable_flags = LINUX_O_APPEND | LINUX_O_NONBLOCK;
+    if (fd < 3 || fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return -LINUX_EBADF;
+    slot = (size_t)(fd - 3);
+    source = get_handle(fs, fd);
+    if (source == INVALID_HANDLE_VALUE)
+        return -LINUX_EBADF;
+    switch (command) {
+    case 0:  /* F_DUPFD */
+    case 1030: /* F_DUPFD_CLOEXEC */
+        if (argument < 3u)
+            argument = 3u;
+        if (argument >= TCW_HOSTFS_MAX_FILES + 3u)
+            return -LINUX_EINVAL;
+        for (target = (size_t)(argument - 3u);
+             target < TCW_HOSTFS_MAX_FILES; ++target)
+            if (!fs->handles[target])
+                break;
+        if (target == TCW_HOSTFS_MAX_FILES)
+            return -LINUX_EMFILE;
+        {
+            int result = host_dup(fd, (int)target + 3, context);
+            if (result < 0)
+                return result;
+            fs->descriptor_flags[target] =
+                command == 1030 ? 1u : 0u;
+            return result;
+        }
+    case 1: /* F_GETFD */
+        return (int)fs->descriptor_flags[slot];
+    case 2: /* F_SETFD */
+        if (argument & ~1u)
+            return -LINUX_EINVAL;
+        fs->descriptor_flags[slot] = argument & 1u;
+        return 0;
+    case 3: /* F_GETFL */
+        return (int)fs->status_flags[slot];
+    case 4: /* F_SETFL */
+        if (argument & LINUX_O_NONBLOCK)
+            return -LINUX_EINVAL; /* Win32 backend has no nonblocking I/O mode. */
+        fs->status_flags[slot] =
+            (fs->status_flags[slot] & ~mutable_flags) |
+            (argument & LINUX_O_APPEND);
+        return 0;
+    default:
+        return -LINUX_EINVAL;
+    }
 }
 
 static int host_sync(int fd, void *context)
@@ -720,6 +783,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->sync = host_sync;
     host->pipe = host_pipe;
     host->truncate = host_truncate;
+    host->fcntl = host_fcntl;
     host->seek = host_seek;
     host->access = host_access;
     host->stat64 = host_stat64;
