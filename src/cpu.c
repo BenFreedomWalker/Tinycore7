@@ -242,7 +242,7 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     struct tcw_memory *writable = memory;
     struct operand rmop;
     uint32_t ip, imm, a, b, result;
-    uint8_t op, modrm, rel;
+    uint8_t op, modrm, rel, repeat_prefix = 0;
     unsigned reg;
     int rc;
     if (!cpu || !memory) return TCW_CPU_E_ARGUMENT;
@@ -250,8 +250,50 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     ip = cpu->eip;
     rc = fetch8(memory, &ip, &op);
     if (rc != TCW_CPU_OK) return rc;
+    if (op == 0xF2 || op == 0xF3) {
+        repeat_prefix = op;
+        rc = fetch8(memory, &ip, &op);
+        if (rc != TCW_CPU_OK) return rc;
+    }
 
-    if (op >= 0xB8 && op <= 0xBF) {
+    if (op == 0xFC || op == 0xFD) {
+        if (op == 0xFC) cpu->eflags &= ~TCW_EFLAGS_DF;
+        else cpu->eflags |= TCW_EFLAGS_DF;
+    } else if (op == 0xA4 || op == 0xA5 ||
+               op == 0xAA || op == 0xAB ||
+               op == 0xAC || op == 0xAD) {
+        uint32_t count = repeat_prefix ? cpu->registers[TCW_ECX] : 1u;
+        unsigned width = (op == 0xA4 || op == 0xAA || op == 0xAC) ? 1u : 4u;
+        int32_t delta = (cpu->eflags & TCW_EFLAGS_DF) ? -(int32_t)width : (int32_t)width;
+        if (count) {
+            uint32_t value = 0;
+            if (op == 0xA4 || op == 0xA5) {
+                rc = tcw_memory_read(memory, cpu->registers[TCW_ESI], &value, width);
+                if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
+                rc = tcw_memory_write(writable, cpu->registers[TCW_EDI], &value, width);
+                if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
+                cpu->registers[TCW_ESI] += (uint32_t)delta;
+                cpu->registers[TCW_EDI] += (uint32_t)delta;
+            } else if (op == 0xAA || op == 0xAB) {
+                value = cpu->registers[TCW_EAX];
+                rc = tcw_memory_write(writable, cpu->registers[TCW_EDI], &value, width);
+                if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
+                cpu->registers[TCW_EDI] += (uint32_t)delta;
+            } else {
+                rc = tcw_memory_read(memory, cpu->registers[TCW_ESI], &value, width);
+                if (rc != TCW_MEMORY_OK) return TCW_CPU_E_MEMORY;
+                if (width == 1)
+                    cpu->registers[TCW_EAX] = (cpu->registers[TCW_EAX] & 0xFFFFFF00u) | (value & 0xFFu);
+                else
+                    cpu->registers[TCW_EAX] = value;
+                cpu->registers[TCW_ESI] += (uint32_t)delta;
+            }
+            if (repeat_prefix) {
+                --cpu->registers[TCW_ECX];
+                if (cpu->registers[TCW_ECX]) ip = cpu->eip;
+            }
+        }
+    } else if (op >= 0xB8 && op <= 0xBF) {
         rc = fetch32(memory, &ip, &imm);
         if (rc != TCW_CPU_OK) return rc;
         cpu->registers[op - 0xB8] = imm;
