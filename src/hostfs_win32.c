@@ -377,7 +377,7 @@ static int host_pipe(int descriptors[2], void *context)
         return -LINUX_EMFILE;
     serial = InterlockedIncrement(&pipe_serial);
     if (snprintf(pipe_name, sizeof(pipe_name),
-                 "\\\\\\\\.\\pipe\\tinycore7-%lu-%ld",
+                 "\\\\.\\pipe\\tinycore7-%lu-%ld",
                  (unsigned long)GetCurrentProcessId(), (long)serial) >=
         (int)sizeof(pipe_name))
         return -LINUX_EIO;
