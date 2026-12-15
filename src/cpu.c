@@ -348,6 +348,17 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
     } else if (op >= 0x50 && op <= 0x57) {
         rc = push32(cpu, writable, cpu->registers[op - 0x50]);
         if (rc != TCW_CPU_OK) return rc;
+    } else if (op == 0x68 || op == 0x6A) {
+        if (op == 0x68) {
+            rc = fetch32(memory, &ip, &imm);
+            if (rc != TCW_CPU_OK) return rc;
+        } else {
+            rc = fetch8(memory, &ip, &rel);
+            if (rc != TCW_CPU_OK) return rc;
+            imm = (uint32_t)(int32_t)(int8_t)rel;
+        }
+        rc = push32(cpu, writable, imm);
+        if (rc != TCW_CPU_OK) return rc;
     } else if (op >= 0x58 && op <= 0x5F) {
         rc = pop32(cpu, memory, &cpu->registers[op - 0x58]);
         if (rc != TCW_CPU_OK) return rc;
@@ -361,8 +372,11 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         cpu->eflags = (flags & (TCW_EFLAGS_CF | TCW_EFLAGS_PF |
                                 TCW_EFLAGS_ZF | TCW_EFLAGS_SF |
                                 TCW_EFLAGS_DF | TCW_EFLAGS_OF)) | 0x2u;
-    } else if (op == 0x90) {
-        /* NOP */
+    } else if (op >= 0x90 && op <= 0x97) {
+        unsigned exchange_reg = op - 0x90;
+        uint32_t temporary = cpu->registers[TCW_EAX];
+        cpu->registers[TCW_EAX] = cpu->registers[exchange_reg];
+        cpu->registers[exchange_reg] = temporary;
     } else if (op == 0xF4) {
         cpu->eip = ip;
         cpu->halted = 1;
