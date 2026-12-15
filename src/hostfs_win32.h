@@ -19,6 +19,7 @@ struct tcw_hostfs_win32 {
     uint64_t directory_offsets[TCW_HOSTFS_MAX_FILES];
     uint32_t status_flags[TCW_HOSTFS_MAX_FILES];
     uint32_t descriptor_flags[TCW_HOSTFS_MAX_FILES];
+    unsigned char pipe_read_end[TCW_HOSTFS_MAX_FILES];
 };
 
 /* root is the host directory exposed as guest /. */
