@@ -365,8 +365,15 @@ static int host_truncate(int fd, uint32_t length, void *context)
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
     HANDLE handle = get_handle(fs, fd);
     LARGE_INTEGER current, target;
+    BY_HANDLE_FILE_INFORMATION information;
     if (handle == INVALID_HANDLE_VALUE)
         return -LINUX_EBADF;
+    if (GetFileType(handle) != FILE_TYPE_DISK)
+        return -LINUX_EINVAL;
+    if (!GetFileInformationByHandle(handle, &information))
+        return win_error(GetLastError());
+    if (information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        return -LINUX_EISDIR;
     target.QuadPart = 0;
     if (!SetFilePointerEx(handle, target, &current, FILE_CURRENT))
         return win_error(GetLastError());
