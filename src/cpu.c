@@ -121,6 +121,37 @@ static int write_byte_operand(struct tcw_cpu *c, struct tcw_memory *m,
            TCW_CPU_OK : TCW_CPU_E_MEMORY;
 }
 
+static int read_byte_operand(const struct tcw_cpu *c,
+                             const struct tcw_memory *m,
+                             const struct operand *o, uint8_t *v)
+{
+    if (o->is_register) {
+        unsigned reg = o->reg;
+        unsigned shift = 0;
+        if (reg >= 4) { reg -= 4; shift = 8; }
+        *v = (uint8_t)(c->registers[reg] >> shift);
+        return TCW_CPU_OK;
+    }
+    return tcw_memory_read(m, o->address, v, 1) == TCW_MEMORY_OK ?
+           TCW_CPU_OK : TCW_CPU_E_MEMORY;
+}
+
+static int write_byte_operand(struct tcw_cpu *c, struct tcw_memory *m,
+                              const struct operand *o, uint8_t v)
+{
+    if (o->is_register) {
+        unsigned reg = o->reg;
+        unsigned shift = 0;
+        if (reg >= 4) { reg -= 4; shift = 8; }
+        c->registers[reg] =
+            (c->registers[reg] & ~(0xFFu << shift)) |
+            ((uint32_t)v << shift);
+        return TCW_CPU_OK;
+    }
+    return tcw_memory_write(m, o->address, &v, 1) == TCW_MEMORY_OK ?
+           TCW_CPU_OK : TCW_CPU_E_MEMORY;
+}
+
 static void set_sz(struct tcw_cpu *c, uint32_t value)
 {
     uint8_t low = (uint8_t)value;
@@ -395,6 +426,26 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rc != TCW_CPU_OK) return rc;
         if (rmop.is_register) return TCW_CPU_E_OPCODE;
         cpu->registers[reg] = rmop.address;
+    } else if (op == 0x88 || op == 0x8A) {
+        uint8_t byte_value;
+        struct operand regop;
+        rc = fetch8(memory, &ip, &modrm);
+        if (rc != TCW_CPU_OK) return rc;
+        regop.is_register = 1;
+        regop.reg = (modrm >> 3) & 7u;
+        regop.address = 0;
+        rc = decode_rm(cpu, memory, &ip, modrm, &rmop);
+        if (rc != TCW_CPU_OK) return rc;
+        if (op == 0x88) {
+            rc = read_byte_operand(cpu, memory, &regop, &byte_value);
+            if (rc != TCW_CPU_OK) return rc;
+            rc = write_byte_operand(cpu, writable, &rmop, byte_value);
+        } else {
+            rc = read_byte_operand(cpu, memory, &rmop, &byte_value);
+            if (rc != TCW_CPU_OK) return rc;
+            rc = write_byte_operand(cpu, writable, &regop, byte_value);
+        }
+        if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0x88 || op == 0x8A) {
         uint8_t byte_value;
         struct operand regop;
