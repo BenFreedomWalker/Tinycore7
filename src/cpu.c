@@ -278,10 +278,11 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
                     return TCW_CPU_E_MEMORY;
                 value = byte_value;
             } else {
-                uint16_t word_value;
-                if (tcw_memory_read(memory, rmop.address, &word_value, 2) != TCW_MEMORY_OK)
+                uint8_t word_bytes[2];
+                if (tcw_memory_read(memory, rmop.address, word_bytes, 2) != TCW_MEMORY_OK)
                     return TCW_CPU_E_MEMORY;
-                value = word_value;
+                value = (uint32_t)word_bytes[0] |
+                        ((uint32_t)word_bytes[1] << 8);
             }
             if (second == 0xBE) value = (uint32_t)(int32_t)(int8_t)value;
             else if (second == 0xBF) value = (uint32_t)(int32_t)(int16_t)value;
