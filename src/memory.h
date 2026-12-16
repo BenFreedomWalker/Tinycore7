@@ -47,7 +47,7 @@ int tcw_memory_resize(struct tcw_memory *memory, uint64_t base, size_t size);
 int tcw_memory_protect(struct tcw_memory *memory, uint64_t base,
                        unsigned permissions);
 
-/* Each operation must fit entirely inside one mapped region. */
+/* Accesses may span adjacent mapped regions; every byte must be mapped and permitted. */
 int tcw_memory_read(const struct tcw_memory *memory, uint64_t address,
                     void *destination, size_t size);
 int tcw_memory_write(struct tcw_memory *memory, uint64_t address,
