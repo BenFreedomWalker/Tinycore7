@@ -338,8 +338,10 @@ static int32_t guest_gettimeofday(struct tcw_memory *memory,
 static int32_t guest_getrlimit(struct tcw_memory *memory,
                                uint32_t resource, uint32_t address)
 {
-    /* Fixed limits for the single-process guest environment (i386 ABI). */
+    /* Linux i386 defines resource IDs 0 through 15. */
     uint32_t limits[2] = { 0x7fffffffu, 0x7fffffffu };
+    if (resource > 15u)
+        return -LINUX_EINVAL;
     switch (resource) {
     case 2: /* RLIMIT_DATA */
         limits[0] = limits[1] = 64u * 1024u * 1024u;
