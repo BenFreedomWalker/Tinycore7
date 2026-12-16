@@ -817,6 +817,21 @@ int main(void)
         assert(c.eflags == original_flags);
     }
 
+    {
+        const uint8_t zero_count_shift_program[] = {
+            0xC1, 0x25, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, /* shl dword [0xffffffff],0 */
+            0xF4
+        };
+        uint32_t original_flags;
+        put(&m, 0x1FE0, zero_count_shift_program,
+            sizeof(zero_count_shift_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        c.eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_ZF | TCW_EFLAGS_DF;
+        original_flags = c.eflags;
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_HALTED);
+        assert(c.eflags == original_flags);
+    }
+
     tcw_memory_destroy(&m);
     puts("CPU tests passed");
     return 0;
