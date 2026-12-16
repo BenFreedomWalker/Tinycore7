@@ -103,11 +103,16 @@ int main(void)
     CHECK(host.seek(append_fd, 0, 0, host.context) == 0);
     CHECK(host.write(append_fd, "Z", 1, host.context) == 1);
     CHECK(host.close(append_fd, host.context) == 0);
+    append_fd = host.open("/append", O_WRONLY | O_APPEND, 0, host.context);
+    CHECK(append_fd >= 3);
+    CHECK(host.seek(append_fd, 0, 0, host.context) == 0);
+    CHECK(host.write(append_fd, "Y", 1, host.context) == 1);
+    CHECK(host.close(append_fd, host.context) == 0);
     append_fd = host.open("/append", 0, 0, host.context);
     CHECK(append_fd >= 3);
     memset(data, 0, sizeof(data));
-    CHECK(host.read(append_fd, data, sizeof(data), host.context) == 4);
-    CHECK(memcmp(data, "abcZ", 4) == 0);
+    CHECK(host.read(append_fd, data, sizeof(data), host.context) == 5);
+    CHECK(memcmp(data, "abcZY", 5) == 0);
     CHECK(host.close(append_fd, host.context) == 0);
 
     CHECK(host.pipe(pipefd, host.context) == 0);
