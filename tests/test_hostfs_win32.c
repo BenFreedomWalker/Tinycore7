@@ -10,6 +10,7 @@
 #define O_TRUNC  0x200u
 #define O_DIRECTORY 0x10000u
 #define O_NONBLOCK 0x800u
+#define O_CLOEXEC 0x80000u
 
 #define CHECK(expression) do { \
     if (!(expression)) { \
@@ -118,6 +119,18 @@ int main(void)
     CHECK(host.read(pipefd[1], data, 1, host.context) == -9);
     CHECK(host.write(pipefd[0], "x", 1, host.context) == -9);
     CHECK(host.close(duplicate, host.context) == 0);
+    CHECK(host.close(pipefd[0], host.context) == 0);
+    CHECK(host.close(pipefd[1], host.context) == 0);
+
+    CHECK(host.pipe2(pipefd, O_NONBLOCK | O_CLOEXEC, host.context) == 0);
+    CHECK(host.fcntl(pipefd[0], 1, 0, host.context) == 1);
+    CHECK(host.fcntl(pipefd[1], 1, 0, host.context) == 1);
+    CHECK(host.fcntl(pipefd[0], 3, 0, host.context) == O_NONBLOCK);
+    CHECK(host.fcntl(pipefd[1], 3, 0, host.context) == O_NONBLOCK);
+    CHECK(host.read(pipefd[0], data, sizeof(data), host.context) == -11);
+    CHECK(host.write(pipefd[1], "nb", 2, host.context) == 2);
+    CHECK(host.read(pipefd[0], data, sizeof(data), host.context) == 2);
+    CHECK(memcmp(data, "nb", 2) == 0);
     CHECK(host.close(pipefd[0], host.context) == 0);
     CHECK(host.close(pipefd[1], host.context) == 0);
 
