@@ -719,10 +719,10 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
             count = rel & 31u;
         } else if (op == 0xD1) count = 1;
         else count = cpu->registers[TCW_ECX] & 31u;
-        rc = read_operand(cpu, memory, &rmop, &a);
-        if (rc != TCW_CPU_OK) return rc;
         if (count) {
             uint32_t carry;
+            rc = read_operand(cpu, memory, &rmop, &a);
+            if (rc != TCW_CPU_OK) return rc;
             uint32_t old_msb = a >> 31;
             if (kind == 4 || kind == 6) {
                 carry = (a >> (32u - count)) & 1u;
