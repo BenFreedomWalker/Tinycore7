@@ -135,6 +135,19 @@ int main(void)
         tcw_elf_unload(NULL, &image);
     }
 
+    make_elf32(fixture32);
+    put32(fixture32 + 52 + 20, 0x80000000u);
+    failures += check(tcw_elf_load(fixture32, sizeof(fixture32), 0,
+                                   NULL, &image) == TCW_LOAD_E_FORMAT,
+                      "reject ELF32 segment beyond 4 GiB");
+
+    make_elf32(fixture32);
+    put16(fixture32 + 16, 3);
+    failures += check(tcw_elf_load(fixture32, sizeof(fixture32),
+                                   UINT64_C(0x100000000), NULL, &image) ==
+                      TCW_LOAD_E_RANGE,
+                      "reject ELF32 load bias beyond 4 GiB");
+
     failures += check(tcw_elf_load(fixture64, sizeof(fixture64), 0,
                                    NULL, NULL) == TCW_LOAD_E_ARGUMENT,
                       "reject null output");
