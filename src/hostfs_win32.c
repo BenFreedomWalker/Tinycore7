@@ -481,6 +481,37 @@ static int host_pipe(int descriptors[2], void *context)
     return 0;
 }
 
+static int host_pipe2(int descriptors[2], uint32_t flags,
+                        void *context)
+{
+    struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
+    const uint32_t supported = LINUX_O_NONBLOCK | LINUX_O_CLOEXEC;
+    DWORD mode;
+    size_t i;
+    int result;
+    if (flags & ~supported)
+        return -LINUX_EINVAL;
+    result = host_pipe(descriptors, context);
+    if (result < 0)
+        return result;
+    mode = (flags & LINUX_O_NONBLOCK) ? PIPE_NOWAIT : PIPE_WAIT;
+    if (!SetNamedPipeHandleState(get_handle(fs, descriptors[1]),
+                                 &mode, NULL, NULL)) {
+        DWORD error = GetLastError();
+        host_close(descriptors[0], context);
+        host_close(descriptors[1], context);
+        return win_error(error);
+    }
+    for (i = 0; i < 2; ++i) {
+        size_t slot = (size_t)(descriptors[i] - 3);
+        fs->status_flags[slot] = flags & LINUX_O_NONBLOCK;
+        fs->descriptor_flags[slot] =
+            (flags & LINUX_O_CLOEXEC) ? 1u : 0u;
+    }
+    return 0;
+}
+
+
 static int host_truncate(int fd, uint32_t length, void *context)
 {
     struct tcw_hostfs_win32 *fs = (struct tcw_hostfs_win32 *)context;
@@ -920,6 +951,7 @@ void tcw_hostfs_win32_bind(struct tcw_hostfs_win32 *fs,
     host->dup = host_dup;
     host->sync = host_sync;
     host->pipe = host_pipe;
+    host->pipe2 = host_pipe2;
     host->truncate = host_truncate;
     host->fcntl = host_fcntl;
     host->seek = host_seek;
