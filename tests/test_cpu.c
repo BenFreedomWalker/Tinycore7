@@ -227,6 +227,24 @@ int main(void)
     }
 
     {
+        const uint8_t pop_esp_memory_program[] = {
+            0x68, 0xEF, 0xCD, 0xAB, 0x89, /* push 0x89abcdef */
+            0x8F, 0x04, 0x24,             /* pop dword [esp] */
+            0xF4
+        };
+        value = 0x11223344u;
+        assert(tcw_memory_write(&m, 0x2FF0, &value, 4) == TCW_MEMORY_OK);
+        put(&m, 0x1F50, pop_esp_memory_program,
+            sizeof(pop_esp_memory_program));
+        tcw_cpu_init(&c, 0x1F50);
+        c.registers[TCW_ESP] = 0x2FF0;
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ESP] == 0x2FF0u);
+        assert(tcw_memory_read(&m, 0x2FF0, &value, 4) == TCW_MEMORY_OK);
+        assert(value == 0x89ABCDEFu);
+    }
+
+    {
         const uint8_t moffs_program[] = {
             0xA1, 0x00, 0x20, 0x00, 0x00, /* mov eax,[0x2000] */
             0xA3, 0x04, 0x20, 0x00, 0x00, /* mov [0x2004],eax */
