@@ -796,6 +796,27 @@ int main(void)
     tcw_cpu_init(&c, 0x1800);
     assert(tcw_cpu_step(&c, &m) == TCW_CPU_E_OPCODE);
 
+    {
+        const uint8_t zero_count_rep_program[] = {
+            0xF3, 0xA4, /* rep movsb: ECX=0 must perform no memory access */
+            0xF4
+        };
+        uint32_t original_flags;
+        put(&m, 0x1FE0, zero_count_rep_program,
+            sizeof(zero_count_rep_program));
+        tcw_cpu_init(&c, 0x1FE0);
+        c.registers[TCW_ECX] = 0;
+        c.registers[TCW_ESI] = 0xFFFFFFFFu;
+        c.registers[TCW_EDI] = 0xFFFFFFFFu;
+        c.eflags |= TCW_EFLAGS_CF | TCW_EFLAGS_ZF | TCW_EFLAGS_DF;
+        original_flags = c.eflags;
+        assert(tcw_cpu_run(&c, &m, 8) == TCW_CPU_HALTED);
+        assert(c.registers[TCW_ECX] == 0);
+        assert(c.registers[TCW_ESI] == 0xFFFFFFFFu);
+        assert(c.registers[TCW_EDI] == 0xFFFFFFFFu);
+        assert(c.eflags == original_flags);
+    }
+
     tcw_memory_destroy(&m);
     puts("CPU tests passed");
     return 0;
