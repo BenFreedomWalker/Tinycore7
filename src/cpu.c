@@ -5,6 +5,7 @@
 struct operand {
     unsigned is_register;
     unsigned reg;
+    unsigned esp_base;
     uint32_t address;
 };
 
@@ -42,6 +43,7 @@ static int decode_rm(struct tcw_cpu *c, const struct tcw_memory *m,
         return TCW_CPU_OK;
     }
     out->is_register = 0;
+    out->esp_base = 0;
     if (rm == 4) {
         rc = fetch8(m, ip, &sib);
         if (rc != TCW_CPU_OK) return rc;
@@ -50,6 +52,7 @@ static int decode_rm(struct tcw_cpu *c, const struct tcw_memory *m,
             unsigned idx = (sib >> 3) & 7u;
             unsigned b = sib & 7u;
             if (idx != 4) index = c->registers[idx] << scale;
+            out->esp_base = (b == 4);
             if (mod == 0 && b == 5) {
                 rc = fetch32(m, ip, &base);
                 if (rc != TCW_CPU_OK) return rc;
@@ -774,6 +777,8 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         if (rc != TCW_CPU_OK) return rc;
         rc = pop32(cpu, memory, &value);
         if (rc != TCW_CPU_OK) return rc;
+        if (!rmop.is_register && rmop.esp_base)
+            rmop.address += 4u;
         rc = write_operand(cpu, writable, &rmop, value);
         if (rc != TCW_CPU_OK) return rc;
     } else if (op == 0xFF) {
