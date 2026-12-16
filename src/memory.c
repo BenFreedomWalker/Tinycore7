@@ -172,63 +172,65 @@ int tcw_memory_protect(struct tcw_memory *memory, uint64_t base,
     return TCW_MEMORY_E_NOT_MAPPED;
 }
 
-static int access_region(const struct tcw_memory *memory, uint64_t address,
-                         size_t size, unsigned permission,
-                         struct tcw_memory_region **result)
+static int transfer_guest_memory(const struct tcw_memory *memory,
+                                  uint64_t address, void *buffer, size_t size,
+                                  unsigned permission, int write_to_guest)
 {
-    size_t index;
-    uint64_t offset;
-    struct tcw_memory_region *region;
+    unsigned char *bytes = (unsigned char *)buffer;
+    uint64_t cursor = address;
+    size_t remaining = size;
 
     if (!guest_range_valid(memory, address, size))
         return TCW_MEMORY_E_RANGE;
-    index = find_region(memory, address);
-    if (index == memory->count)
-        return TCW_MEMORY_E_NOT_MAPPED;
-    region = &memory->regions[index];
-    offset = address - region->base;
-    if (offset > region->size || size > region->size - (size_t)offset)
-        return TCW_MEMORY_E_NOT_MAPPED;
-    if ((region->permissions & permission) != permission)
-        return TCW_MEMORY_E_PERMISSION;
-    *result = region;
+
+    while (remaining) {
+        size_t index = find_region(memory, cursor);
+        const struct tcw_memory_region *region;
+        size_t offset, available, chunk;
+
+        if (index == memory->count)
+            return TCW_MEMORY_E_NOT_MAPPED;
+        region = &memory->regions[index];
+        offset = (size_t)(cursor - region->base);
+        available = region->size - offset;
+        if ((region->permissions & permission) != permission)
+            return TCW_MEMORY_E_PERMISSION;
+        chunk = remaining < available ? remaining : available;
+
+        if (write_to_guest)
+            memcpy(region->data + offset, bytes, chunk);
+        else
+            memcpy(bytes, region->data + offset, chunk);
+
+        bytes += chunk;
+        cursor += chunk;
+        remaining -= chunk;
+    }
     return TCW_MEMORY_OK;
 }
 
 int tcw_memory_read(const struct tcw_memory *memory, uint64_t address,
                     void *destination, size_t size)
 {
-    struct tcw_memory_region *region;
-    int rc;
     if (!destination) return TCW_MEMORY_E_ARGUMENT;
-    rc = access_region(memory, address, size, TCW_MEM_READ, &region);
-    if (rc != TCW_MEMORY_OK) return rc;
-    memcpy(destination, region->data + (size_t)(address - region->base), size);
-    return TCW_MEMORY_OK;
+    return transfer_guest_memory(memory, address, destination, size,
+                                 TCW_MEM_READ, 0);
 }
 
 int tcw_memory_write(struct tcw_memory *memory, uint64_t address,
                      const void *source, size_t size)
 {
-    struct tcw_memory_region *region;
-    int rc;
     if (!source) return TCW_MEMORY_E_ARGUMENT;
-    rc = access_region(memory, address, size, TCW_MEM_WRITE, &region);
-    if (rc != TCW_MEMORY_OK) return rc;
-    memcpy(region->data + (size_t)(address - region->base), source, size);
-    return TCW_MEMORY_OK;
+    return transfer_guest_memory(memory, address, (void *)source, size,
+                                 TCW_MEM_WRITE, 1);
 }
 
 int tcw_memory_fetch(const struct tcw_memory *memory, uint64_t address,
                      void *destination, size_t size)
 {
-    struct tcw_memory_region *region;
-    int rc;
     if (!destination) return TCW_MEMORY_E_ARGUMENT;
-    rc = access_region(memory, address, size, TCW_MEM_EXEC, &region);
-    if (rc != TCW_MEMORY_OK) return rc;
-    memcpy(destination, region->data + (size_t)(address - region->base), size);
-    return TCW_MEMORY_OK;
+    return transfer_guest_memory(memory, address, destination, size,
+                                 TCW_MEM_EXEC, 0);
 }
 
 const char *tcw_memory_error(int error)
