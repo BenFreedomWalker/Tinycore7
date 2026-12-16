@@ -58,6 +58,7 @@ int main(void)
     CHECK(host.rmdir("/exclusive", host.context) == -20);
     fd = host.open("/existing-dir", O_DIRECTORY, 0, host.context);
     CHECK(fd >= 3);
+    CHECK(host.dup(fd, fd, host.context) == fd);
     CHECK(host.close(fd, host.context) == 0);
     CHECK(host.open("/exclusive", O_DIRECTORY, 0, host.context) == -20);
     CHECK(host.open("/existing-dir", O_WRONLY, 0, host.context) == -13);
