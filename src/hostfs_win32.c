@@ -914,8 +914,25 @@ static int host_access(const char *path, uint32_t mode, void *context)
         return win_error(GetLastError());
     if ((mode & 1u) != 0)
         return -LINUX_EACCES; /* Windows backend has no executable-bit model. */
-    if ((mode & 2u) != 0 && (attrs & FILE_ATTRIBUTE_READONLY))
-        return -LINUX_EACCES;
+    if (mode & (2u | 4u)) {
+        DWORD desired_access = 0;
+        HANDLE handle;
+        if (mode & 2u) {
+            if (attrs & FILE_ATTRIBUTE_READONLY)
+                return -LINUX_EACCES;
+            desired_access |= GENERIC_WRITE;
+        }
+        if (mode & 4u)
+            desired_access |= GENERIC_READ;
+        handle = CreateFileA(full, desired_access,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE |
+                             FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                             FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (handle == INVALID_HANDLE_VALUE)
+            return win_error(GetLastError());
+        if (!CloseHandle(handle))
+            return win_error(GetLastError());
+    }
     return 0;
 }
 
