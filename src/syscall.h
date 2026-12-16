@@ -31,6 +31,7 @@ struct tcw_syscall_host {
     int (*rename)(const char *old_path, const char *new_path, void *context);
     int (*sync)(int fd, void *context);
     int (*pipe)(int descriptors[2], void *context);
+    int (*pipe2)(int descriptors[2], uint32_t flags, void *context);
     int (*truncate)(int fd, uint32_t length, void *context);
     void *context;
     int (*fcntl)(int fd, uint32_t command, uint32_t argument, void *context);
