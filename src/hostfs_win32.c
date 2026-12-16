@@ -183,7 +183,7 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
     case LINUX_O_RDWR: access = GENERIC_READ | GENERIC_WRITE; break;
     default: return -LINUX_EINVAL;
     }
-    if (flags & LINUX_O_APPEND)
+    if ((flags & LINUX_O_ACCMODE) != LINUX_O_RDONLY)
         access |= FILE_APPEND_DATA;
     if (flags & LINUX_O_CREAT)
         creation = (flags & LINUX_O_EXCL) ? CREATE_NEW :
@@ -375,10 +375,17 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
     if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
         GetFileType(h) == FILE_TYPE_DISK &&
         (fs->status_flags[fd - 3] & LINUX_O_APPEND)) {
-        LARGE_INTEGER end, position;
-        end.QuadPart = 0;
-        if (!SetFilePointerEx(h, end, &position, FILE_END))
-            return win_error(GetLastError());
+        OVERLAPPED append;
+        memset(&append, 0, sizeof(append));
+        append.Offset = MAXDWORD;
+        append.OffsetHigh = MAXDWORD;
+        if (!WriteFile(h, buffer, request, &amount, &append)) {
+            DWORD error = GetLastError();
+            if (error == ERROR_NO_DATA || error == ERROR_PIPE_LISTENING)
+                return -LINUX_EAGAIN;
+            return win_error(error);
+        }
+        return amount;
     }
     if (!WriteFile(h, buffer, request, &amount, NULL)) {
         DWORD error = GetLastError();
