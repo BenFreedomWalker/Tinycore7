@@ -9,6 +9,7 @@
 #define O_CREAT  0x40u
 #define O_EXCL   0x80u
 #define O_TRUNC  0x200u
+#define O_APPEND 0x400u
 #define O_DIRECTORY 0x10000u
 #define O_NONBLOCK 0x800u
 #define O_CLOEXEC 0x80000u
