@@ -138,6 +138,11 @@ int tcw_elf_load(const void *input, size_t size, uint64_t preferred_base,
         load_bias = preferred_base - lowest;
     }
 
+    if (elf.elf_class == TCW_ELFCLASS32 &&
+        (highest > UINT64_C(0x100000000) ||
+         load_bias > UINT64_C(0x100000000) - highest))
+        return TCW_LOAD_E_RANGE;
+
     span64 = highest - lowest;
     if (span64 > (uint64_t)SIZE_MAX || elf.entry > UINT64_MAX - load_bias)
         return TCW_LOAD_E_RANGE;
