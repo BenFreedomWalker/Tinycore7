@@ -332,8 +332,10 @@ int tcw_cpu_step(struct tcw_cpu *cpu, struct tcw_memory *memory)
         rc = push32(cpu, writable, imm);
         if (rc != TCW_CPU_OK) return rc;
     } else if (op >= 0x58 && op <= 0x5F) {
-        rc = pop32(cpu, memory, &cpu->registers[op - 0x58]);
+        uint32_t value;
+        rc = pop32(cpu, memory, &value);
         if (rc != TCW_CPU_OK) return rc;
+        cpu->registers[op - 0x58] = value;
     } else if (op == 0x60) {
         uint32_t original_esp = cpu->registers[TCW_ESP];
         static const unsigned order[8] = {
