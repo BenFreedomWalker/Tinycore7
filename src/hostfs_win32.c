@@ -311,6 +311,8 @@ static int64_t host_read(int fd, void *buffer, size_t count, void *context)
         h = GetStdHandle(STD_INPUT_HANDLE);
     else
         h = get_handle(fs, fd);
+    if (fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return -LINUX_EBADF;
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (fd >= 3 &&
         (fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_WRONLY)
@@ -359,6 +361,8 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
         h = GetStdHandle(STD_ERROR_HANDLE);
     else
         h = get_handle(fs, fd);
+    if (fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
+        return -LINUX_EBADF;
     if (!h || h == INVALID_HANDLE_VALUE) return -LINUX_EBADF;
     if (fd >= 3 &&
         (fs->status_flags[fd - 3] & LINUX_O_ACCMODE) == LINUX_O_RDONLY)
