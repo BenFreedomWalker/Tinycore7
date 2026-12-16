@@ -144,7 +144,7 @@ static int path_is_safe(struct tcw_hostfs_win32 *fs, const char *guest,
     /* Reject reparse points in existing path components. This blocks
        ordinary symlink/junction traversal; callers must keep the root
        directory private to avoid concurrent path-replacement races. */
-    for (i = root_len + 1; i <= full_len; ++i) {
+    for (i = root_len; i <= full_len; ++i) {
         if (full[i] == '\\' || full[i] == '\0') {
             char saved = full[i];
             full[i] = '\0';
