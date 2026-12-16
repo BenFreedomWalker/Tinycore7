@@ -2,6 +2,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 
 #define O_WRONLY 1u
@@ -35,6 +36,9 @@ int main(void)
     CHECK(tcw_hostfs_win32_init(&fs, root) == 0);
     memset(&host, 0, sizeof(host));
     tcw_hostfs_win32_bind(&fs, &host);
+
+    CHECK(host.read(INT_MAX, data, sizeof(data), host.context) == -9);
+    CHECK(host.write(INT_MAX, data, sizeof(data), host.context) == -9);
 
     fd = host.open("/exclusive", O_CREAT | O_EXCL | O_WRONLY, 0600,
                    host.context);
