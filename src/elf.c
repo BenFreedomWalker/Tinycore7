@@ -126,7 +126,9 @@ int tcw_elf_inspect(const void *data, size_t size, struct tcw_elf_image *out)
         if (filesz > memsz || !range_ok(size, offset, filesz) ||
             !power_of_two_or_small(align) ||
             (align > 1 && (vaddr % align) != (offset % align)) ||
-            vaddr > UINT64_MAX - memsz)
+            vaddr > UINT64_MAX - memsz ||
+            (cls == TCW_ELFCLASS32 &&
+             memsz > UINT64_C(0x100000000) - vaddr))
             return TCW_ELF_E_SEGMENT;
         ++loads;
         if ((flags & PF_X) && entry >= vaddr && entry < vaddr + memsz)
