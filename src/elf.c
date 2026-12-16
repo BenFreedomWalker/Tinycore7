@@ -58,6 +58,8 @@ int tcw_elf_inspect(const void *data, size_t size, struct tcw_elf_image *out)
         return TCW_ELF_E_ENDIAN;
     if (p[6] != 1)
         return TCW_ELF_E_VERSION;
+    if (size >= 24 && rd32(p + 20) != 1)
+        return TCW_ELF_E_VERSION;
 
     if (cls == TCW_ELFCLASS32) {
         if (size < 52)
