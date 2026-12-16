@@ -782,10 +782,33 @@ static int32_t guest_pipe2(struct tcw_memory *memory, uint32_t address,
                              uint32_t flags,
                              const struct tcw_syscall_host *host)
 {
-    /* CLOEXEC and NONBLOCK need descriptor flags not implemented yet. */
-    if (flags != 0)
+    int descriptors[2];
+    uint32_t guest_descriptors[2];
+    int result;
+    const uint32_t supported = 0x800u | 0x80000u; /* NONBLOCK | CLOEXEC */
+    if (flags & ~supported)
         return -LINUX_EINVAL;
-    return guest_pipe(memory, address, host);
+    if (!host)
+        return -LINUX_ENOSYS;
+    if (host->pipe2)
+        result = host->pipe2(descriptors, flags, host->context);
+    else if (flags == 0 && host->pipe)
+        result = host->pipe(descriptors, host->context);
+    else
+        return -LINUX_ENOSYS;
+    if (result < 0)
+        return result;
+    guest_descriptors[0] = (uint32_t)descriptors[0];
+    guest_descriptors[1] = (uint32_t)descriptors[1];
+    if (tcw_memory_write(memory, address, guest_descriptors,
+                         sizeof(guest_descriptors)) != TCW_MEMORY_OK) {
+        if (host->close) {
+            host->close(descriptors[0], host->context);
+            host->close(descriptors[1], host->context);
+        }
+        return -LINUX_EFAULT;
+    }
+    return 0;
 }
 
 static int32_t guest_close(int fd, const struct tcw_syscall_host *host)
