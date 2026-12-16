@@ -46,6 +46,9 @@ int main(void)
     CHECK(fd >= 3);
     CHECK(host.close(fd, host.context) == 0);
     CHECK(host.access("/exclusive", 0, host.context) == 0);
+    CHECK(host.access("/exclusive", 4, host.context) == 0);
+    CHECK(host.access("/exclusive", 2, host.context) == 0);
+    CHECK(host.access("/exclusive", 1, host.context) == -13);
     CHECK(host.access("/exclusive", 8, host.context) == -22);
     CHECK(host.open("/exclusive", O_CREAT | O_EXCL | O_WRONLY, 0600,
                      host.context) == -17);
