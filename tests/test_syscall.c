@@ -167,6 +167,14 @@ static int64_t host_getcwd(char *buffer, size_t size, void *context)
     return sizeof(cwd);
 }
 
+static int64_t host_getcwd_oversized(char *buffer, size_t size, void *context)
+{
+    (void)buffer;
+    (void)size;
+    (void)context;
+    return 4097;
+}
+
 static int64_t host_getdents64(int fd, void *buffer, size_t count,
                                void *context)
 {
@@ -620,6 +628,11 @@ int main(void)
     cpu.registers[TCW_ECX] = 2;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -34);
+    host.getcwd = host_getcwd_oversized;
+    cpu.registers[TCW_ECX] = 4096;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -5);
+    host.getcwd = host_getcwd;
 
     /* rename forwards both guest paths. */
     assert(tcw_memory_write(&memory, 0x1960, "/tmp/old", 9) == TCW_MEMORY_OK);
