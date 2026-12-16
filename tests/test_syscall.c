@@ -91,6 +91,15 @@ static int host_pipe(int descriptors[2], void *context)
     return 0;
 }
 
+static int host_pipe2(int descriptors[2], uint32_t flags, void *context)
+{
+    (void)context;
+    if (flags & ~(0x800u | 0x80000u)) return -22;
+    descriptors[0] = 10;
+    descriptors[1] = 11;
+    return 0;
+}
+
 static int host_stat64(const char *path, void *buffer, void *context)
 {
     (void)context;
@@ -196,6 +205,7 @@ int main(void)
         host_unlink, host_mkdir, host_rmdir, host_rename, host_sync, host_pipe, host_truncate, &io
     };
     host.fcntl = mock_fcntl;
+    host.pipe2 = host_pipe2;
     const unsigned char message[] = "hello";
     unsigned char received[3];
 
@@ -525,15 +535,15 @@ int main(void)
         assert(limits[0] == 0 && limits[1] == 0);
     }
 
-    /* pipe2 supports zero flags; unsupported descriptor flags are rejected. */
+    /* pipe2 forwards supported flags and rejects unknown flag bits. */
     cpu.registers[TCW_EAX] = 331;
     cpu.registers[TCW_EBX] = 0x1300;
-    cpu.registers[TCW_ECX] = 0;
+    cpu.registers[TCW_ECX] = 0x800u | 0x80000u;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert(cpu.registers[TCW_EAX] == 0);
     cpu.registers[TCW_EAX] = 331;
     cpu.registers[TCW_EBX] = 0x1300;
-    cpu.registers[TCW_ECX] = 0x80000;
+    cpu.registers[TCW_ECX] = 0x40000000u;
     assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
     assert((int32_t)cpu.registers[TCW_EAX] == -22);
 
