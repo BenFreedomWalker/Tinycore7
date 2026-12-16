@@ -266,6 +266,8 @@ static int host_dup(int old_fd, int new_fd, void *context)
     source = get_handle(fs, old_fd);
     if (source == INVALID_HANDLE_VALUE)
         return -LINUX_EBADF;
+    if (new_fd == old_fd)
+        return new_fd;
     if (fs->directory_flags[source_slot])
         return -LINUX_EINVAL;
     if (new_fd < 0) {
@@ -278,8 +280,6 @@ static int host_dup(int old_fd, int new_fd, void *context)
         if (new_fd < 3 || new_fd >= (int)(TCW_HOSTFS_MAX_FILES + 3u))
             return -LINUX_EBADF;
         target_slot = (size_t)(new_fd - 3);
-        if (new_fd == old_fd)
-            return new_fd;
     }
     if (!DuplicateHandle(GetCurrentProcess(), source, GetCurrentProcess(),
                          &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS))
