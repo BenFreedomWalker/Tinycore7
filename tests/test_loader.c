@@ -135,6 +135,18 @@ int main(void)
         tcw_elf_unload(NULL, &image);
     }
 
+    make_elf64(fixture64, 0);
+    put32(fixture64 + 20, 0);
+    failures += check(tcw_elf_load(fixture64, sizeof(fixture64), 0,
+                                   NULL, &image) == TCW_LOAD_E_FORMAT,
+                      "reject invalid ELF64 header version");
+
+    make_elf32(fixture32);
+    put32(fixture32 + 20, 2);
+    failures += check(tcw_elf_load(fixture32, sizeof(fixture32), 0,
+                                   NULL, &image) == TCW_LOAD_E_FORMAT,
+                      "reject invalid ELF32 header version");
+
     make_elf32(fixture32);
     put32(fixture32 + 52 + 20, 0x80000000u);
     failures += check(tcw_elf_load(fixture32, sizeof(fixture32), 0,
