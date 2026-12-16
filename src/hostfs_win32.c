@@ -178,13 +178,21 @@ static int host_open(const char *path, uint32_t flags, uint32_t mode,
                   LINUX_O_NOFOLLOW | LINUX_O_CLOEXEC))
         return -LINUX_EINVAL;
     switch (flags & LINUX_O_ACCMODE) {
-    case LINUX_O_RDONLY: access = GENERIC_READ; break;
-    case LINUX_O_WRONLY: access = GENERIC_WRITE; break;
-    case LINUX_O_RDWR: access = GENERIC_READ | GENERIC_WRITE; break;
-    default: return -LINUX_EINVAL;
+    case LINUX_O_RDONLY:
+        access = GENERIC_READ;
+        break;
+    case LINUX_O_WRONLY:
+        access = (flags & LINUX_O_APPEND) ?
+                 FILE_APPEND_DATA : GENERIC_WRITE;
+        break;
+    case LINUX_O_RDWR:
+        access = (flags & LINUX_O_APPEND) ?
+                 (GENERIC_READ | FILE_APPEND_DATA) :
+                 (GENERIC_READ | GENERIC_WRITE);
+        break;
+    default:
+        return -LINUX_EINVAL;
     }
-    if (flags & LINUX_O_APPEND)
-        access |= FILE_APPEND_DATA;
     if (flags & LINUX_O_CREAT)
         creation = (flags & LINUX_O_EXCL) ? CREATE_NEW :
                    ((flags & LINUX_O_TRUNC) ? CREATE_ALWAYS : OPEN_ALWAYS);
@@ -368,14 +376,6 @@ static int64_t host_write(int fd, const void *buffer, size_t count,
         fs->pipe_read_end[fd - 3])
         return -LINUX_EBADF;
     if (count == 0) return 0;
-    if (fd >= 3 && fd < (int)(TCW_HOSTFS_MAX_FILES + 3u) &&
-        GetFileType(h) == FILE_TYPE_DISK &&
-        (fs->status_flags[fd - 3] & LINUX_O_APPEND)) {
-        LARGE_INTEGER end, position;
-        end.QuadPart = 0;
-        if (!SetFilePointerEx(h, end, &position, FILE_END))
-            return win_error(GetLastError());
-    }
     if (!WriteFile(h, buffer, request, &amount, NULL)) {
         DWORD error = GetLastError();
         if (error == ERROR_NO_DATA || error == ERROR_PIPE_LISTENING)
