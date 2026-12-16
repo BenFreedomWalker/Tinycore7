@@ -590,6 +590,8 @@ static int32_t guest_getcwd(struct tcw_memory *memory, uint32_t address,
     amount = host->getcwd(path, sizeof(path), host->context);
     if (amount < 0)
         return amount < INT32_MIN ? -LINUX_EIO : (int32_t)amount;
+    if (amount == 0 || (uint64_t)amount > sizeof(path))
+        return -LINUX_EIO;
     if ((uint64_t)amount > size)
         return -LINUX_ERANGE;
     if (tcw_memory_write(memory, address, path, (size_t)amount) !=
