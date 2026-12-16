@@ -534,6 +534,11 @@ int main(void)
                                sizeof(limits)) == TCW_MEMORY_OK);
         assert(limits[0] == 0 && limits[1] == 0);
     }
+    cpu.registers[TCW_EAX] = 76;
+    cpu.registers[TCW_EBX] = 16;
+    cpu.registers[TCW_ECX] = 0x1408;
+    assert(tcw_syscall_dispatch(&cpu, &memory, &host, &state) == TCW_SYSCALL_OK);
+    assert((int32_t)cpu.registers[TCW_EAX] == -22);
 
     /* pipe2 forwards supported flags and rejects unknown flag bits. */
     cpu.registers[TCW_EAX] = 331;
