@@ -227,6 +227,19 @@ int main(void)
     }
 
     {
+        const uint8_t push_esp_program[] = {
+            0x54 /* push esp */
+        };
+        value = 0;
+        put(&m, 0x1F44, push_esp_program, sizeof(push_esp_program));
+        tcw_cpu_init(&c, 0x1F44);
+        c.registers[TCW_ESP] = 0x2FF0u;
+        assert(tcw_cpu_step(&c, &m) == TCW_CPU_OK);
+        assert(c.registers[TCW_ESP] == 0x2FECu);
+        assert(tcw_memory_read(&m, 0x2FEC, &value, 4) == TCW_MEMORY_OK);
+        assert(value == 0x2FF0u);
+    }
+    {
         const uint8_t pop_esp_register_program[] = {
             0x5C /* pop esp */
         };
