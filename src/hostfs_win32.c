@@ -723,9 +723,12 @@ static int64_t host_getdents64(int fd, void *buffer, size_t count,
         if (strcmp(entry->cFileName, ".") == 0 ||
             strcmp(entry->cFileName, "..") == 0) {
             if (!FindNextFileA((HANDLE)fs->searches[slot], entry)) {
+                DWORD error = GetLastError();
                 FindClose((HANDLE)fs->searches[slot]);
                 fs->searches[slot] = NULL;
                 fs->search_states[slot] = 2;
+                if (error != ERROR_NO_MORE_FILES)
+                    return used ? (int64_t)used : win_error(error);
             }
             continue;
         }
@@ -745,9 +748,12 @@ static int64_t host_getdents64(int fd, void *buffer, size_t count,
         memcpy(out + used + 19, entry->cFileName, name_length + 1u);
         used += record_length;
         if (!FindNextFileA((HANDLE)fs->searches[slot], entry)) {
+            DWORD error = GetLastError();
             FindClose((HANDLE)fs->searches[slot]);
             fs->searches[slot] = NULL;
             fs->search_states[slot] = 2;
+            if (error != ERROR_NO_MORE_FILES)
+                return (int64_t)used;
         }
     }
     return (int64_t)used;
