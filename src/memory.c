@@ -196,6 +196,18 @@ static int transfer_guest_memory(const struct tcw_memory *memory,
         if ((region->permissions & permission) != permission)
             return TCW_MEMORY_E_PERMISSION;
         chunk = remaining < available ? remaining : available;
+        cursor += chunk;
+        remaining -= chunk;
+    }
+
+    cursor = address;
+    remaining = size;
+    while (remaining) {
+        size_t index = find_region(memory, cursor);
+        const struct tcw_memory_region *region = &memory->regions[index];
+        size_t offset = (size_t)(cursor - region->base);
+        size_t available = region->size - offset;
+        size_t chunk = remaining < available ? remaining : available;
 
         if (write_to_guest)
             memcpy(region->data + offset, bytes, chunk);
