@@ -92,9 +92,17 @@ static void test_access_across_adjacent_regions(void)
     CHECK(memcmp(input, output, sizeof(input)) == 0);
 
     CHECK(tcw_memory_protect(&memory, 0x1002,
-                             TCW_MEM_READ | TCW_MEM_WRITE) == TCW_MEMORY_OK);
+                             TCW_MEM_READ) == TCW_MEMORY_OK);
     CHECK(tcw_memory_fetch(&memory, 0x1000, output, sizeof(output)) ==
           TCW_MEMORY_E_PERMISSION);
+    memset(output, 0xA5, sizeof(output));
+    CHECK(tcw_memory_write(&memory, 0x1000, output, sizeof(output)) ==
+          TCW_MEMORY_E_PERMISSION);
+    memset(output, 0, sizeof(output));
+    CHECK(tcw_memory_read(&memory, 0x1000, output, sizeof(output)) ==
+          TCW_MEMORY_OK);
+    CHECK(output[0] == input[0] && output[1] == input[1] &&
+          output[2] == input[2] && output[3] == input[3]);
     tcw_memory_destroy(&memory);
 }
 
